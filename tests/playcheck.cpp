@@ -8,7 +8,8 @@
 //             [--fullscreen] [--on-top] [--hold N] [--reveal]
 //
 // --reveal shows the first file in the file manager (Finder) as the report
-// is made, and says which app came to the front.
+// is made, and says which app came to the front. --share says what the file
+// could be shared with and opens the system's share sheet for it (macOS).
 //
 // --hold keeps it playing N more seconds after the report (which then comes
 // with the process id), for looking at it from outside.
@@ -29,6 +30,7 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QElapsedTimer>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QOpenGLWidget>
@@ -72,7 +74,8 @@ int main(int argc, char *argv[])
     QCommandLineOption hold(QStringLiteral("hold"), QStringLiteral("Keep playing this long after the report."),
                             QStringLiteral("n"), QStringLiteral("0"));
     QCommandLineOption reveal(QStringLiteral("reveal"), QStringLiteral("Show the file in the file manager."));
-    parser.addOptions({seconds, shot, mini, fullScreen, onTop, hold, reveal});
+    QCommandLineOption share(QStringLiteral("share"), QStringLiteral("Open the system's share sheet for the file."));
+    parser.addOptions({seconds, shot, mini, fullScreen, onTop, hold, reveal, share});
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("The file or URL to play."));
     parser.process(app);
     if (parser.positionalArguments().isEmpty())
@@ -193,6 +196,22 @@ int main(int argc, char *argv[])
             while (waited.elapsed() < 3000 && MacDesktop::frontmostApp() != QLatin1String("com.apple.finder"))
                 QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
             report.insert(QStringLiteral("front-app-after-reveal"), MacDesktop::frontmostApp());
+        }
+        if (parser.isSet(share)) {
+            const QStringList files{parser.positionalArguments().constFirst()};
+            QJsonObject sharing{
+                {QStringLiteral("mail-takes-attachment"), MacDesktop::canComposeEmail(files)},
+                {QStringLiteral("telegram-desktop"), MacDesktop::telegramDesktop()},
+                {QStringLiteral("telegram-for-mac"), MacDesktop::hasTelegramForMac()},
+                {QStringLiteral("windows-before"), QJsonArray::fromStringList(MacDesktop::windowClasses())},
+                {QStringLiteral("sheet-asked"), MacDesktop::showShareSheet(files)},
+            };
+            QElapsedTimer waited;
+            waited.start();
+            while (waited.elapsed() < 2500)
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            sharing.insert(QStringLiteral("windows-after"), QJsonArray::fromStringList(MacDesktop::windowClasses()));
+            report.insert(QStringLiteral("sharing"), sharing);
         }
 #endif
         if (parser.isSet(shot)) {

@@ -32,9 +32,10 @@ void showInFileManager(const QStringList &files);
 // What the action is called here: "Show in File Manager", "Show in Finder".
 QString showInFileManagerText();
 // Starts Telegram Desktop's "send to" for `file`. Reports through `notify`
-// if Telegram Desktop isn't installed.
+// if Telegram Desktop isn't installed. On macOS, where Telegram for macOS
+// is the usual one, that opens the system's share sheet, which lists it.
 void sendToTelegram(const QString &file, const Notify &notify);
-// Opens a new email with `files` attached.
+// Opens a new email with `files` attached (on macOS, in Mail).
 void email(const QStringList &files, const Notify &notify);
 // Puts `files` on the clipboard as files (pasted into a chat, they are sent).
 void copyFiles(const QStringList &files);

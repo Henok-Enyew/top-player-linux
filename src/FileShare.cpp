@@ -30,8 +30,14 @@ QString tr(const char *text, const char *comment = nullptr, int n = -1)
 
 // Starts the first desktop program the script finds, detached, and exits 0;
 // 127 if none is installed. "launch" leaves the program running after the
-// player quits.
-const char kLaunch[] = "launch() { setsid \"$@\" >/dev/null 2>&1 </dev/null & exit 0; }\n";
+// player quits (where there is no setsid, as on macOS, nohup does).
+const char kLaunch[] =
+    "launch() {\n"
+    "  if command -v setsid >/dev/null 2>&1; then setsid \"$@\" >/dev/null 2>&1 </dev/null &\n"
+    "  else nohup \"$@\" >/dev/null 2>&1 </dev/null &\n"
+    "  fi\n"
+    "  exit 0\n"
+    "}\n";
 
 // Telegram Desktop as a package, a Flatpak (handed the file through the
 // document portal) or a Snap. -sendpath opens its chat picker with the file.
@@ -154,6 +160,24 @@ QString showInFileManagerText()
 
 void sendToTelegram(const QString &file, const Notify &notify)
 {
+#ifdef Q_OS_MACOS
+    if (MacDesktop::isAvailable()) {
+        // Telegram Desktop takes the file as on Linux. Telegram for macOS,
+        // the one most Macs have, only through the system's share sheet.
+        const QString name = QFileInfo(file).fileName();
+        if (const QString program = MacDesktop::telegramDesktop();
+            !program.isEmpty() && QProcess::startDetached(program, {QStringLiteral("-sendpath"), file})) {
+            if (notify)
+                notify(tr("Sharing on Telegram:"), name);
+        } else if (MacDesktop::hasTelegramForMac() && MacDesktop::showShareSheet({file})) {
+            if (notify)
+                notify(tr("Pick Telegram in the share sheet"), name);
+        } else if (notify) {
+            notify(tr("Telegram is not installed"), tr("Copy the file and paste it in a chat instead"));
+        }
+        return;
+    }
+#endif
     runOnHost(kTelegramScript, {file}, [notify, file](int code) {
         if (code == 127 && notify)
             notify(tr("Telegram Desktop is not installed"), tr("Copy the file and paste it in a chat instead"));
@@ -164,6 +188,13 @@ void sendToTelegram(const QString &file, const Notify &notify)
 
 void email(const QStringList &files, const Notify &notify)
 {
+#ifdef Q_OS_MACOS
+    if (MacDesktop::isAvailable()) {
+        if (!MacDesktop::composeEmail(files) && notify)
+            notify(tr("No email app is set up"), tr("Add an account in Mail, or copy the file instead"));
+        return;
+    }
+#endif
     runOnHost(kEmailScript, files, [notify](int code) {
         if (code == 127 && notify)
             notify(tr("No email app found"), tr("xdg-email is missing"));
@@ -236,6 +267,12 @@ void addActions(QMenu *menu, const QStringList &entries, const QStringList &titl
         telegram->setToolTip(files.size() == 1 ? tr("Pick a chat in Telegram Desktop to send the file to")
                                                : tr("Telegram takes one file at a time"));
         share->addAction(tr("Email..."), share, [files, notify] { email(files, notify); });
+#ifdef Q_OS_MACOS
+        // The system's own sheet, with whatever has added itself to it.
+        QAction *sheet = share->addAction(tr("AirDrop, Messages and More..."), share,
+                                          [files] { MacDesktop::showShareSheet(files); });
+        sheet->setObjectName(QStringLiteral("ShareSheetAction"));
+#endif
         share->addAction(files.size() == 1 ? tr("Copy File (Paste in Any Chat or Upload)")
                                            : tr("Copy %n Files (Paste in Any Chat or Upload)", nullptr, int(files.size())),
                          share, [files, notify] {
