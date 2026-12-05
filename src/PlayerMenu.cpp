@@ -74,6 +74,14 @@ void PlayerMenu::buildVideoMenu()
 {
     QMenu *video = addMenu(tr("Video"));
     addTrackMenu(video, tr("Video Track"), QStringLiteral("video"), QStringLiteral("vid"));
+#ifdef Q_OS_MACOS
+    addChoices(video, tr("Hardware Decoding"), QStringLiteral("hwdec"), {
+        {tr("VideoToolbox"), QStringLiteral("videotoolbox")},
+        {tr("VideoToolbox (Copy-back)"), QStringLiteral("videotoolbox-copy")},
+        {tr("Auto (Safe)"), QStringLiteral("auto-safe")},
+        {tr("Off (Software)"), QStringLiteral("no")},
+    });
+#else
     addChoices(video, tr("Hardware Decoding"), QStringLiteral("hwdec"), {
         {tr("Auto (Safe)"), QStringLiteral("auto-safe")},
         {tr("Auto (Copy-back)"), QStringLiteral("auto-copy-safe")},
@@ -82,6 +90,7 @@ void PlayerMenu::buildVideoMenu()
         {tr("Vulkan"), QStringLiteral("vulkan")},
         {tr("Off (Software)"), QStringLiteral("no")},
     });
+#endif
     addChoices(video, tr("Aspect Ratio"), QStringLiteral("video-aspect-override"), {
         {tr("Default"), QStringLiteral("-1")},
         {QStringLiteral("4:3"), QStringLiteral("4:3")},

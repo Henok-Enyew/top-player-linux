@@ -73,6 +73,7 @@ QString AboutDialog::hwdecName(const QString &hwdec)
         {QStringLiteral("vulkan"), QStringLiteral("Vulkan Video")},
         {QStringLiteral("drm"), QStringLiteral("DRM (V4L2)")},
         {QStringLiteral("v4l2m2m"), QStringLiteral("V4L2 M2M")},
+        {QStringLiteral("videotoolbox"), QStringLiteral("VideoToolbox")},
     };
     QString name = base;
     for (const auto &entry : names) {

@@ -207,7 +207,12 @@ MpvWidget::MpvWidget(QWidget *parent)
     mpv_set_option_string(m_mpv, "cscale", "bilinear");
     // The software output has no GPU to hand decoded frames to: hardware
     // decoders copy them back to memory.
+#ifdef Q_OS_MACOS
+    // The Mac's one hardware decoder (VA-API and NVDEC are Linux's).
+    mpv_set_option_string(m_mpv, "hwdec", m_output == VideoOutput::Software ? "videotoolbox-copy" : "videotoolbox");
+#else
     mpv_set_option_string(m_mpv, "hwdec", m_output == VideoOutput::Software ? "auto-copy-safe" : "auto-safe");
+#endif
     if (m_output == VideoOutput::Software)
         mpv_set_option_string(m_mpv, "sw-fast", "yes");
     // mpv stops at the end of every file, and advance() picks the next one:
@@ -990,7 +995,10 @@ void MpvWidget::paintGl()
     // mpv may leave the framebuffer's alpha channel at 0 under the video. Qt
     // blends this widget's texture when composing the window (e.g. with
     // overlays on top), which would then drop the video and keep only
-    // subtitles, so force the alpha channel to opaque.
+    // subtitles, so force the alpha channel to opaque. mpv leaves framebuffer
+    // 0 bound, which is not this widget's (and on macOS is no framebuffer at
+    // all: clearing it only raised an error for mpv to report later).
+    gl->glBindFramebuffer(GL_FRAMEBUFFER, m_surface->defaultFramebufferObject());
     gl->glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
     gl->glClearColor(0, 0, 0, 1);
     gl->glClear(GL_COLOR_BUFFER_BIT);
