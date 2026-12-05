@@ -4,13 +4,18 @@
 // porting to a new platform. Not one of the tests: it asserts little and
 // runs against whatever it is given.
 //
-//   playcheck <file-or-url> [--seconds N] [--shot window.png] [--mini]
+//   playcheck <file-or-url>... [--seconds N] [--shot window.png] [--mini]
+//             [--fullscreen] [--on-top] [--hold N]
+//
+// --hold keeps it playing N more seconds after the report (which then comes
+// with the process id), for looking at it from outside.
 //
 // Exits 0 if the position moved forward, 1 if not. Settings go to a folder
 // of its own, not the player's.
 
 #include "MainWindow.h"
 #ifdef Q_OS_MACOS
+#include "MacNowPlaying.h"
 #include "MacWindow.h"
 #endif
 #include "MpvWidget.h"
@@ -18,6 +23,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QOpenGLWidget>
@@ -58,10 +64,12 @@ int main(int argc, char *argv[])
     QCommandLineOption mini(QStringLiteral("mini"), QStringLiteral("Switch to the mini player first."));
     QCommandLineOption fullScreen(QStringLiteral("fullscreen"), QStringLiteral("Go fullscreen first."));
     QCommandLineOption onTop(QStringLiteral("on-top"), QStringLiteral("Turn Always on Top on first."));
-    parser.addOptions({seconds, shot, mini, fullScreen, onTop});
+    QCommandLineOption hold(QStringLiteral("hold"), QStringLiteral("Keep playing this long after the report."),
+                            QStringLiteral("n"), QStringLiteral("0"));
+    parser.addOptions({seconds, shot, mini, fullScreen, onTop, hold});
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("The file or URL to play."));
     parser.process(app);
-    if (parser.positionalArguments().size() != 1)
+    if (parser.positionalArguments().isEmpty())
         parser.showHelp(2);
 
     MainWindow window;
@@ -127,6 +135,49 @@ int main(int argc, char *argv[])
         macWindow.insert(QStringLiteral("window-size"),
                          QStringLiteral("%1x%2").arg(window.width()).arg(window.height()));
         report.insert(QStringLiteral("mac-window"), QJsonObject::fromVariantMap(macWindow));
+        // What Control Center was told, and its buttons tried one by one.
+        if (auto *nowPlaying = window.findChild<MacNowPlaying *>()) {
+            QJsonObject told = QJsonObject::fromVariantMap(nowPlaying->published());
+            // (mpv takes a command a moment later: wait for it, up to a second.)
+            const auto becomes = [mpv, nowPlaying](bool paused, const char *state) {
+                QElapsedTimer waited;
+                waited.start();
+                while (waited.elapsed() < 1000
+                       && (mpv->mpvProperty(QStringLiteral("pause")).toBool() != paused
+                           || nowPlaying->published().value(QStringLiteral("state")).toString() != QLatin1String(state)))
+                    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+                return waited.elapsed() < 1000;
+            };
+            nowPlaying->run(MacNowPlaying::Command::Pause);
+            told.insert(QStringLiteral("pause-pauses"), becomes(true, "paused"));
+            nowPlaying->run(MacNowPlaying::Command::Play);
+            told.insert(QStringLiteral("play-plays"), becomes(false, "playing"));
+            nowPlaying->run(MacNowPlaying::Command::TogglePlayPause);
+            told.insert(QStringLiteral("toggle-pauses"), becomes(true, "paused"));
+            nowPlaying->run(MacNowPlaying::Command::TogglePlayPause);
+            told.insert(QStringLiteral("toggle-plays"), becomes(false, "playing"));
+            const double before = mpv->mpvProperty(QStringLiteral("time-pos")).toDouble();
+            nowPlaying->seekTo(before + 5);
+            QElapsedTimer waited;
+            waited.start();
+            while (waited.elapsed() < 1000 && mpv->mpvProperty(QStringLiteral("time-pos")).toDouble() < before + 4.5)
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            told.insert(QStringLiteral("scrubber-seeks"), mpv->mpvProperty(QStringLiteral("time-pos")).toDouble() >= before + 4.5);
+            if (mpv->mpvProperty(QStringLiteral("playlist-count")).toInt() > 1) {
+                nowPlaying->run(MacNowPlaying::Command::Next);
+                waited.restart();
+                while (waited.elapsed() < 2000 && mpv->mpvProperty(QStringLiteral("playlist-pos")).toInt() != 1)
+                    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+                told.insert(QStringLiteral("next-goes-on"), mpv->mpvProperty(QStringLiteral("playlist-pos")).toInt() == 1);
+                nowPlaying->run(MacNowPlaying::Command::Previous);
+                waited.restart();
+                while (waited.elapsed() < 2000 && mpv->mpvProperty(QStringLiteral("playlist-pos")).toInt() != 0)
+                    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+                told.insert(QStringLiteral("previous-goes-back"), mpv->mpvProperty(QStringLiteral("playlist-pos")).toInt() == 0);
+            }
+            report.insert(QStringLiteral("now-playing"), told);
+        }
+        report.insert(QStringLiteral("pid"), QCoreApplication::applicationPid());
 #endif
         if (parser.isSet(shot)) {
             QPixmap picture = window.grab();
@@ -148,7 +199,18 @@ int main(int argc, char *argv[])
         }
         std::printf("%s", QJsonDocument(report).toJson(QJsonDocument::Indented).constData());
         std::fflush(stdout);
-        QCoreApplication::exit(late > early && early >= 0 ? 0 : 1);
+        const int status = late > early && early >= 0 ? 0 : 1;
+        const int holdSeconds = qMax(0, parser.value(hold).toInt());
+        QTimer::singleShot(holdSeconds * 1000, &app, [status, holdSeconds, mpv] {
+            // What became of it meanwhile (a media key pressed, say).
+            if (holdSeconds > 0) {
+                std::fprintf(stderr, "after-hold pause=%s playlist-pos=%d time-pos=%.1f\n",
+                             mpv->mpvProperty(QStringLiteral("pause")).toBool() ? "yes" : "no",
+                             mpv->mpvProperty(QStringLiteral("playlist-pos")).toInt(),
+                             mpv->mpvProperty(QStringLiteral("time-pos")).toDouble());
+            }
+            QCoreApplication::exit(status);
+        });
     });
     return app.exec();
 }

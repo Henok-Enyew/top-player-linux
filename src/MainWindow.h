@@ -218,6 +218,7 @@ private:
     OsdWidget *m_osd = nullptr;
     PlayerMenu *m_menu = nullptr;
     QObject *m_mpris = nullptr; // MprisService, when built with D-Bus
+    QObject *m_nowPlaying = nullptr; // MacNowPlaying, on macOS
     TitleBar *m_titleBar = nullptr;
     ControlBar *m_controlBar = nullptr;
     PlaylistDrawer *m_drawer = nullptr;

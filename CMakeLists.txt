@@ -203,9 +203,15 @@ target_link_libraries(top-player-core PUBLIC
 )
 
 if(APPLE)
-    target_sources(top-player-core PRIVATE src/MacWindow.h src/MacWindow.mm)
-    set_source_files_properties(src/MacWindow.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    target_link_libraries(top-player-core PUBLIC "-framework AppKit")
+    target_sources(top-player-core PRIVATE
+        src/MacNowPlaying.h
+        src/MacNowPlaying.mm
+        src/MacWindow.h
+        src/MacWindow.mm
+    )
+    set_source_files_properties(src/MacNowPlaying.mm src/MacWindow.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    # MediaPlayer: Now Playing and the media keys, which Linux has over MPRIS.
+    target_link_libraries(top-player-core PUBLIC "-framework AppKit" "-framework MediaPlayer")
 endif()
 
 if(TARGET Qt6::DBus)

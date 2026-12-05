@@ -22,6 +22,9 @@
 #ifdef TOPPLAYER_HAVE_DBUS
 #include "MprisService.h"
 #endif
+#ifdef Q_OS_MACOS
+#include "MacNowPlaying.h"
+#endif
 #include "OsdWidget.h"
 #include "PlayerMenu.h"
 #include "PlayQueue.h"
@@ -333,6 +336,16 @@ MainWindow::MainWindow(QWidget *parent)
     auto *mpris = new MprisService(m_mpv, this, this);
     connect(mpris, &MprisService::openRequested, this, &MainWindow::openFile);
     m_mpris = mpris;
+#endif
+#ifdef Q_OS_MACOS
+    // macOS hands them over through Now Playing, which also shows the song in
+    // Control Center. Not for a window nobody sees (the tests): whoever tells
+    // the system it is playing takes the keys from the music the user has on.
+    if (QGuiApplication::platformName() == QLatin1String("cocoa")) {
+        auto *nowPlaying = new MacNowPlaying(m_mpv, this);
+        connect(m_audio, &AudioController::artworkChanged, nowPlaying, &MacNowPlaying::setArtwork);
+        m_nowPlaying = nowPlaying;
+    }
 #endif
 
     m_clickTimer.setSingleShot(true);
