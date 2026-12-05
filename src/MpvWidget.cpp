@@ -225,7 +225,14 @@ MpvWidget::MpvWidget(QWidget *parent)
     mpv_set_option_string(m_mpv, "osd-bar", "no");
     // Like PotPlayer, pick up subtitles next to the video or in a subtitle folder.
     mpv_set_option_string(m_mpv, "sub-auto", "fuzzy");
+#ifdef Q_OS_MACOS
+    // The Mac's file system takes "Subs" for "subs" (it keeps the case of
+    // names but does not tell them apart by it): with both in the list,
+    // every subtitle found there was listed twice.
+    mpv_set_option_string(m_mpv, "sub-file-paths", "sub:subs:subtitles");
+#else
     mpv_set_option_string(m_mpv, "sub-file-paths", "sub:subs:subtitles:Subs:Subtitles");
+#endif
     // Decode with as many threads as there are cores. The demuxer cache (used
     // for streams; local files are read as they play) holds well over a
     // minute of 1080p ahead and some behind, so seeking back and forth is

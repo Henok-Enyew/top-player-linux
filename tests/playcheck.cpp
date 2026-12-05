@@ -7,6 +7,12 @@
 //   playcheck <file-or-url>... [--seconds N] [--shot window.png] [--mini]
 //             [--fullscreen] [--on-top] [--hold N] [--reveal]
 //
+// For looking at the skin: --appearance theme,accent,style picks the look
+// (ids as in Theme.h; an empty one keeps the default), --drawer playlist,
+// queue or library opens the drawer on that page, --extras DIR also saves
+// pictures of the menu and the dialogs there, and with no file at all the
+// start screen is shown.
+//
 // --reveal shows the first file in the file manager (Finder) as the report
 // is made, and says which app came to the front. --share says what the file
 // could be shared with and opens the system's share sheet for it (macOS).
@@ -18,6 +24,9 @@
 // of its own, not the player's.
 
 #include "MainWindow.h"
+#include "AboutDialog.h"
+#include "AppearanceDialog.h"
+#include "AudioControlDialog.h"
 #include "FileShare.h"
 #ifdef Q_OS_MACOS
 #include "MacDesktop.h"
@@ -25,11 +34,14 @@
 #include "MacWindow.h"
 #endif
 #include "MpvWidget.h"
+#include "PlayerMenu.h"
+#include "PlaylistDrawer.h"
 #include "PlaylistSession.h"
 #include "Theme.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -85,17 +97,47 @@ int main(int argc, char *argv[])
                             QStringLiteral("n"), QStringLiteral("0"));
     QCommandLineOption reveal(QStringLiteral("reveal"), QStringLiteral("Show the file in the file manager."));
     QCommandLineOption share(QStringLiteral("share"), QStringLiteral("Open the system's share sheet for the file."));
-    parser.addOptions({seconds, shot, mini, fullScreen, onTop, hold, reveal, share});
+    QCommandLineOption appearance(QStringLiteral("appearance"), QStringLiteral("The look, as theme,accent,style."),
+                                  QStringLiteral("ids"));
+    QCommandLineOption drawer(QStringLiteral("drawer"), QStringLiteral("Open the drawer on playlist, queue or library."),
+                              QStringLiteral("page"));
+    QCommandLineOption extras(QStringLiteral("extras"), QStringLiteral("Save pictures of the menu and dialogs in this folder."),
+                              QStringLiteral("dir"));
+    QCommandLineOption minimize(QStringLiteral("minimize"), QStringLiteral("Minimize the window while it plays."));
+    QCommandLineOption size(QStringLiteral("size"), QStringLiteral("The window's size, as WIDTHxHEIGHT (default 960x540)."),
+                            QStringLiteral("size"));
+    parser.addOptions({seconds, shot, mini, fullScreen, onTop, hold, reveal, share, appearance, drawer, extras, size, minimize});
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("The file or URL to play."));
     parser.process(app);
-    if (parser.positionalArguments().isEmpty())
-        parser.showHelp(2);
+    const bool idle = parser.positionalArguments().isEmpty();
+    if (parser.isSet(appearance)) {
+        const QStringList ids = parser.value(appearance).split(QLatin1Char(','));
+        Theme::Appearance look = Theme::appearance();
+        if (!ids.value(0).isEmpty())
+            look.theme = ids.value(0);
+        if (!ids.value(1).isEmpty())
+            look.accent = ids.value(1);
+        if (!ids.value(2).isEmpty())
+            look.style = ids.value(2);
+        Theme::setAppearance(look);
+    }
 
     MainWindow window;
-    window.resize(960, 540);
+    const QStringList wanted = parser.value(size).split(QLatin1Char('x'));
+    window.resize(wanted.size() == 2 ? QSize(wanted[0].toInt(), wanted[1].toInt()) : QSize(960, 540));
     window.show();
     window.startSession(false);
-    window.openFiles(parser.positionalArguments());
+    if (!idle)
+        window.openFiles(parser.positionalArguments());
+    if (parser.isSet(drawer)) {
+        if (auto *panel = window.findChild<PlaylistDrawer *>()) {
+            const QString page = parser.value(drawer);
+            panel->setCurrentPage(page == QLatin1String("library") ? PlaylistDrawer::LibraryPage
+                                  : page == QLatin1String("queue") ? PlaylistDrawer::QueuePage
+                                                                    : PlaylistDrawer::PlaylistPage);
+            panel->setExpanded(true, false);
+        }
+    }
     if (parser.isSet(onTop))
         window.setAlwaysOnTop(true);
     if (parser.isSet(mini))
@@ -105,6 +147,9 @@ int main(int argc, char *argv[])
     auto *mpv = window.findChild<MpvWidget *>();
 
     const int playMs = qMax(1, parser.value(seconds).toInt()) * 1000;
+    // Out of sight a quarter of the way in: does it go on playing?
+    if (parser.isSet(minimize))
+        QTimer::singleShot(playMs / 4, &window, &QWidget::showMinimized);
     double early = -1;
     QTimer::singleShot(playMs / 2, &app, [&] { early = mpv->mpvProperty(QStringLiteral("time-pos")).toDouble(); });
     QTimer::singleShot(playMs, &app, [&] {
@@ -113,6 +158,8 @@ int main(int argc, char *argv[])
             {QStringLiteral("position-halfway"), early},
             {QStringLiteral("position-at-end"), late},
             {QStringLiteral("advancing"), late > early && early >= 0},
+            {QStringLiteral("advanced-by"), late - early},
+            {QStringLiteral("minimized"), window.isMinimized()},
             {QStringLiteral("gl-renderer"), mpv->glRenderer()},
             {QStringLiteral("config-dir-default"), defaultConfigDir},
             {QStringLiteral("cache-dir-default"), defaultCacheDir},
@@ -226,6 +273,42 @@ int main(int argc, char *argv[])
             report.insert(QStringLiteral("sharing"), sharing);
         }
 #endif
+        if (parser.isSet(extras)) {
+            // The menu as it would pop up, and the dialogs, each as its own picture.
+            const QDir folder(parser.value(extras));
+            folder.mkpath(QStringLiteral("."));
+            const auto settle = [] {
+                QElapsedTimer waited;
+                waited.start();
+                while (waited.elapsed() < 400)
+                    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            };
+            if (auto *menu = window.findChild<PlayerMenu *>()) {
+                menu->ensurePolished();
+                Q_EMIT menu->aboutToShow();
+                menu->resize(menu->sizeHint());
+                menu->grab().save(folder.filePath(QStringLiteral("menu.png")));
+            }
+            window.openAppearanceDialog();
+            settle();
+            if (QWidget *dialog = window.appearanceDialog()) {
+                dialog->grab().save(folder.filePath(QStringLiteral("appearance.png")));
+                dialog->close();
+            }
+            window.openAudioControlDialog();
+            settle();
+            if (QWidget *dialog = window.audioControlDialog()) {
+                dialog->grab().save(folder.filePath(QStringLiteral("equalizer.png")));
+                dialog->close();
+            }
+            window.showAbout();
+            settle();
+            if (auto *dialog = window.findChild<AboutDialog *>()) {
+                dialog->grab().save(folder.filePath(QStringLiteral("about.png")));
+                dialog->close();
+            }
+            settle();
+        }
         if (parser.isSet(shot)) {
             QPixmap picture = window.grab();
 #ifdef Q_OS_MACOS
@@ -246,7 +329,7 @@ int main(int argc, char *argv[])
         }
         std::printf("%s", QJsonDocument(report).toJson(QJsonDocument::Indented).constData());
         std::fflush(stdout);
-        const int status = late > early && early >= 0 ? 0 : 1;
+        const int status = idle || (late > early && early >= 0) ? 0 : 1;
         const int holdSeconds = qMax(0, parser.value(hold).toInt());
         QTimer::singleShot(holdSeconds * 1000, &app, [status, holdSeconds, mpv] {
             // What became of it meanwhile (a media key pressed, say).
