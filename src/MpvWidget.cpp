@@ -17,6 +17,7 @@
 #include <QPalette>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QSurfaceFormat>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QWindow>
@@ -141,6 +142,20 @@ protected:
 private:
     MpvWidget *m_owner;
 };
+
+void MpvWidget::prepareGraphics()
+{
+#ifdef Q_OS_MACOS
+    // macOS hands out OpenGL 2.1 unless a core profile is asked for, and all
+    // the contexts of a window have to agree on it, so it is the default
+    // format. mpv needs 3.x for its scalers and to be given VideoToolbox's
+    // frames without copying them.
+    QSurfaceFormat format = QSurfaceFormat::defaultFormat();
+    format.setVersion(4, 1);
+    format.setProfile(QSurfaceFormat::CoreProfile);
+    QSurfaceFormat::setDefaultFormat(format);
+#endif
+}
 
 std::optional<MpvWidget::VideoOutput> MpvWidget::parseVideoOutput(const QString &name)
 {

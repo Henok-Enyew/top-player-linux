@@ -12,12 +12,18 @@
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
+#ifdef Q_OS_MACOS
+#include <mach/mach.h>
+#include <malloc/malloc.h>
+#endif
 
 namespace {
 
+#ifdef __GLIBC__
 // Enough for the decoder threads to rarely wait on each other, few enough
 // that freed memory is found again instead of piling up per thread.
 constexpr int kArenas = 2;
+#endif
 // Several releases in a row (a helper player and a file's caches) are one trim.
 constexpr int kTrimDelayMs = 400;
 
@@ -28,9 +34,20 @@ void trimNow()
     s_trimScheduled = false;
 #ifdef __GLIBC__
     malloc_trim(0);
+#elif defined(Q_OS_MACOS)
+    // Every malloc zone hands back the pages it is keeping free.
+    malloc_zone_pressure_relief(nullptr, 0);
 #endif
 }
 
+#ifdef Q_OS_MACOS
+// The kernel's memory accounting of this process; false if it won't say.
+bool taskMemory(task_vm_info_data_t &info)
+{
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    return task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS;
+}
+#else
 // A field of /proc/self/smaps_rollup in bytes, or -1.
 qint64 rollupField(const char *name)
 {
@@ -47,6 +64,7 @@ qint64 rollupField(const char *name)
     }
     return -1;
 }
+#endif
 
 } // namespace
 
@@ -73,6 +91,10 @@ void MemoryUsage::releaseFreed()
 
 qint64 MemoryUsage::residentBytes()
 {
+#ifdef Q_OS_MACOS
+    task_vm_info_data_t info;
+    return taskMemory(info) ? static_cast<qint64>(info.resident_size) : -1;
+#else
     if (const qint64 rss = rollupField("Rss"); rss >= 0)
         return rss;
     // Kernels before 4.14 have no smaps_rollup.
@@ -82,9 +104,16 @@ qint64 MemoryUsage::residentBytes()
     bool ok = false;
     const qint64 pages = statm.readAll().split(' ').value(1).toLongLong(&ok);
     return ok ? pages * sysconf(_SC_PAGESIZE) : -1;
+#endif
 }
 
 qint64 MemoryUsage::anonymousBytes()
 {
+#ifdef Q_OS_MACOS
+    // "internal": the pages in memory that the process allocated itself.
+    task_vm_info_data_t info;
+    return taskMemory(info) ? static_cast<qint64>(info.internal) : -1;
+#else
     return rollupField("Anonymous");
+#endif
 }

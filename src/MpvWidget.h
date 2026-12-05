@@ -40,6 +40,11 @@ public:
     explicit MpvWidget(QWidget *parent = nullptr);
     ~MpvWidget() override;
 
+    // Asks for the OpenGL the video needs where the default is too old
+    // (macOS: 2.1 unless a core profile is requested); nothing elsewhere.
+    // Call before the QApplication is created.
+    static void prepareGraphics();
+
     // The video output new players use: --video-output, else
     // $TOPPLAYER_VIDEO_OUTPUT ("opengl" or "software"), else the setting.
     static VideoOutput configuredVideoOutput();

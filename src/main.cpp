@@ -42,6 +42,7 @@ int main(int argc, char *argv[])
         qputenv("QT_QPA_PLATFORM", "xcb;wayland");
     }
 
+    MpvWidget::prepareGraphics();
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("top-player"));
     QGuiApplication::setDesktopFileName(QStringLiteral("org.github.topplayer"));

@@ -18,12 +18,16 @@ endif()
 include(GNUInstallDirs)
 
 find_package(Qt6 6.2 REQUIRED COMPONENTS Core Concurrent Gui Widgets Network OpenGL OpenGLWidgets)
-# MPRIS (media keys, the desktop's media controls) needs D-Bus.
-find_package(Qt6 6.2 QUIET OPTIONAL_COMPONENTS DBus)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
-# Keeps the mini player on every workspace under X11 (optional).
-pkg_check_modules(XCB QUIET IMPORTED_TARGET xcb)
+# D-Bus and X11 are the Linux desktop's. Homebrew's Qt and libxcb would be
+# found on macOS too, where there is no session bus and no X server to talk to.
+if(UNIX AND NOT APPLE)
+    # MPRIS (media keys, the desktop's media controls) needs D-Bus.
+    find_package(Qt6 6.2 QUIET OPTIONAL_COMPONENTS DBus)
+    # Keeps the mini player on every workspace under X11 (optional).
+    pkg_check_modules(XCB QUIET IMPORTED_TARGET xcb)
+endif()
 # Unpacks the ZIP archives subtitle sites hand out.
 find_package(ZLIB REQUIRED)
 
@@ -195,14 +199,14 @@ if(TARGET Qt6::DBus)
     target_sources(top-player-core PRIVATE src/MprisService.cpp src/MprisService.h)
     target_compile_definitions(top-player-core PUBLIC TOPPLAYER_HAVE_DBUS)
     target_link_libraries(top-player-core PUBLIC Qt6::DBus)
-else()
+elseif(NOT APPLE)
     message(STATUS "Qt6 DBus not found: building without MPRIS (media keys)")
 endif()
 
 if(XCB_FOUND)
     target_compile_definitions(top-player-core PUBLIC TOPPLAYER_HAVE_XCB)
     target_link_libraries(top-player-core PUBLIC PkgConfig::XCB)
-else()
+elseif(NOT APPLE)
     message(STATUS "xcb not found: the mini player can't pin itself to every X11 workspace")
 endif()
 

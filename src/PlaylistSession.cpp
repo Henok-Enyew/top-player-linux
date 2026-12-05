@@ -38,7 +38,17 @@ namespace PlaylistSession {
 
 QString configDir()
 {
+#ifdef Q_OS_MACOS
+    // ~/Library/Application Support/top-player. The generic config location
+    // there is ~/Library/Preferences, which is for the system's own plists.
+    // An explicit $XDG_CONFIG_HOME wins as it does on Linux: the tests run
+    // in a folder of their own that way, away from the real settings.
+    if (const QString xdg = qEnvironmentVariable("XDG_CONFIG_HOME"); !xdg.isEmpty())
+        return xdg + QStringLiteral("/top-player");
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/top-player");
+#else
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/top-player");
+#endif
 }
 
 void migrateLegacyConfig()

@@ -9,7 +9,9 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 
+#ifdef Q_OS_LINUX
 #include <sys/xattr.h>
+#endif
 
 namespace {
 
@@ -57,6 +59,10 @@ QString find(const QString &name)
 
 QString realPath(const QString &path)
 {
+#ifndef Q_OS_LINUX
+    // The document portal is the Flatpak sandbox's: elsewhere a path is itself.
+    return path;
+#else
     static const QRegularExpression portal(QStringLiteral("^(/run/user/\\d+/doc/[^/]+/[^/]+)(/.*)?$"));
     const QRegularExpressionMatch m = portal.match(path);
     if (!m.hasMatch())
@@ -70,6 +76,7 @@ QString realPath(const QString &path)
     const QString host = QFile::decodeName(QByteArray(buffer, int(size)).chopped(buffer[size - 1] == '\0' ? 1 : 0));
     const QString real = host + m.captured(2);
     return QFileInfo::exists(real) ? real : path;
+#endif
 }
 
 bool hostHas(const QString &name)
