@@ -14,8 +14,12 @@ struct State {
     double position = 0;  // seconds into `current`
 };
 
-// ~/.config/top-player (follows $XDG_CONFIG_HOME).
+// ~/.config/top-player (follows $XDG_CONFIG_HOME). On macOS,
+// ~/Library/Application Support/top-player.
 QString configDir();
+// ~/.cache/top-player (follows $XDG_CACHE_HOME): what can be fetched or made
+// again. On macOS, ~/Library/Caches/top-player.
+QString cacheDir();
 // Copies the settings of versions before 1.0 (~/.config/potplayer-linux)
 // into configDir(), unless that already exists. Call once at startup.
 void migrateLegacyConfig();

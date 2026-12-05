@@ -1237,7 +1237,11 @@ void SearchTest::botCheckRetry()
     // A browser profile to borrow the sign-in from, in a home of our own.
     const QByteArray home = qgetenv("HOME");
     const QString fakeHome = m_dir.filePath(QStringLiteral("home"));
+#ifdef Q_OS_MACOS
+    QVERIFY(QDir().mkpath(fakeHome + QStringLiteral("/Library/Application Support/Firefox/Profiles")));
+#else
     QVERIFY(QDir().mkpath(fakeHome + QStringLiteral("/.mozilla/firefox")));
+#endif
     qputenv("HOME", fakeHome.toUtf8());
     prependPath(m_fakeBin);
     QCOMPARE(YtDlpOptions::cookiesSetting(), YtDlpOptions::autoCookies());
@@ -1276,6 +1280,22 @@ void SearchTest::browserDetection()
 {
     const QByteArray home = qgetenv("HOME");
     const QString fakeHome = m_dir.filePath(QStringLiteral("browsers"));
+#ifdef Q_OS_MACOS
+    // Where they are on macOS. Linux's folders mean nothing there, and
+    // Safari is offered but not taken by itself.
+    QVERIFY(QDir().mkpath(fakeHome + QStringLiteral("/Library/Application Support/Google/Chrome")));
+    QVERIFY(QDir().mkpath(fakeHome + QStringLiteral("/Library/Safari")));
+    QVERIFY(QDir().mkpath(fakeHome + QStringLiteral("/.config/chromium")));
+    QVERIFY(QDir().mkpath(fakeHome + QStringLiteral("/.mozilla/firefox")));
+    qputenv("HOME", fakeHome.toUtf8());
+    const QList<YtDlpOptions::Browser> browsers = YtDlpOptions::detectBrowsers();
+    QCOMPARE(browsers.size(), 2);
+    QCOMPARE(browsers[0].id, QStringLiteral("chrome"));
+    QCOMPARE(browsers[1].id, QStringLiteral("safari"));
+    QVERIFY(QDir(fakeHome + QStringLiteral("/Library/Application Support/Google")).removeRecursively());
+    QVERIFY(YtDlpOptions::detectBrowsers().size() == 1);
+    qputenv("HOME", home);
+#else
     QVERIFY(QDir().mkpath(fakeHome + QStringLiteral("/.var/app/org.mozilla.firefox/.mozilla/firefox")));
     QVERIFY(QDir().mkpath(fakeHome + QStringLiteral("/.config/google-chrome")));
     qputenv("HOME", fakeHome.toUtf8());
@@ -1285,6 +1305,7 @@ void SearchTest::browserDetection()
     // A Flatpak browser is handed its profile folder.
     QCOMPARE(browsers[0].id, QStringLiteral("firefox:") + fakeHome + QStringLiteral("/.var/app/org.mozilla.firefox/.mozilla/firefox"));
     QCOMPARE(browsers[1].id, QStringLiteral("chrome"));
+#endif
     QVERIFY(YtDlpOptions::isBotCheck(QStringLiteral("[youtube] x: Sign in to confirm you’re not a bot.")));
     QVERIFY(!YtDlpOptions::isBotCheck(QStringLiteral("HTTP Error 404")));
 }

@@ -259,8 +259,7 @@ QString systemLanguage()
 
 QString cacheDir()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
-        + QStringLiteral("/top-player/subtitles");
+    return PlaylistSession::cacheDir() + QStringLiteral("/subtitles");
 }
 
 QString savePath(const QString &mediaPath, const QString &language, const QString &format, bool besideVideo)

@@ -51,6 +51,16 @@ QString configDir()
 #endif
 }
 
+QString cacheDir()
+{
+#ifdef Q_OS_MACOS
+    // ~/Library/Caches/top-player; $XDG_CACHE_HOME wins, as above.
+    if (const QString xdg = qEnvironmentVariable("XDG_CACHE_HOME"); !xdg.isEmpty())
+        return xdg + QStringLiteral("/top-player");
+#endif
+    return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/top-player");
+}
+
 void migrateLegacyConfig()
 {
     const QString target = configDir();

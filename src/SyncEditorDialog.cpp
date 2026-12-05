@@ -1,5 +1,6 @@
 #include "SyncEditorDialog.h"
 #include "MpvWidget.h"
+#include "PlaylistSession.h"
 #include "Theme.h"
 
 #include <QCheckBox>
@@ -419,8 +420,7 @@ QString SyncEditorDialog::subtitleSavePath(const QString &original)
     const QString beside = info.absoluteDir().filePath(base + QStringLiteral(".srt"));
     if (!original.isEmpty() && QFileInfo(info.absolutePath()).isWritable())
         return beside;
-    const QString cache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
-                          + QStringLiteral("/top-player/subtitles");
+    const QString cache = PlaylistSession::cacheDir() + QStringLiteral("/subtitles");
     QDir().mkpath(cache);
     return cache + QLatin1Char('/') + (original.isEmpty() ? QStringLiteral("subtitles.synced") : base) + QStringLiteral(".srt");
 }

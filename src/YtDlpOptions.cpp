@@ -76,8 +76,11 @@ QString cookiesBrowser()
         return setting;
     if (!QSettings(settingsFile(), QSettings::IniFormat).value(QStringLiteral("youtube/botCheckSeen")).toBool())
         return {};
-    const QList<Browser> browsers = detectBrowsers();
-    return browsers.isEmpty() ? QString() : browsers.first().id;
+    for (const Browser &browser : detectBrowsers()) {
+        if (browser.id != QLatin1String("safari"))
+            return browser.id;
+    }
+    return {};
 }
 
 QList<Browser> detectBrowsers()
@@ -90,6 +93,23 @@ QList<Browser> detectBrowsers()
         const char *suffix; // appended to a Flatpak's path for yt-dlp (its profile)
         bool flatpak;
     };
+#ifdef Q_OS_MACOS
+    // Where the browsers keep their profiles on macOS, which is where yt-dlp
+    // looks. Firefox first here too: the Chromium family's cookies are
+    // locked with a key in the Keychain, which asks before handing it over.
+    // Safari's are out of reach of an app without Full Disk Access, so it is
+    // offered but never picked by itself (see cookiesBrowser()).
+    static const Candidate candidates[] = {
+        {"firefox", "Firefox", "Library/Application Support/Firefox/Profiles", "", false},
+        {"chrome", "Google Chrome", "Library/Application Support/Google/Chrome", "", false},
+        {"chromium", "Chromium", "Library/Application Support/Chromium", "", false},
+        {"brave", "Brave", "Library/Application Support/BraveSoftware/Brave-Browser", "", false},
+        {"edge", "Microsoft Edge", "Library/Application Support/Microsoft Edge", "", false},
+        {"vivaldi", "Vivaldi", "Library/Application Support/Vivaldi", "", false},
+        {"opera", "Opera", "Library/Application Support/com.operasoftware.Opera", "", false},
+        {"safari", "Safari (Needs Full Disk Access)", "Library/Safari", "", false},
+    };
+#else
     // Packaged browsers keep their profiles where yt-dlp looks by itself;
     // Flatpak ones are handed their folder.
     static const Candidate candidates[] = {
@@ -107,6 +127,7 @@ QList<Browser> detectBrowsers()
         {"vivaldi", "Vivaldi", ".config/vivaldi", "", false},
         {"opera", "Opera", ".config/opera", "", false},
     };
+#endif
     QList<Browser> found;
     for (const Candidate &candidate : candidates) {
         const QString dir = home + QLatin1Char('/') + QString::fromLatin1(candidate.path);

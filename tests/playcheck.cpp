@@ -25,6 +25,7 @@
 #include "MacWindow.h"
 #endif
 #include "MpvWidget.h"
+#include "PlaylistSession.h"
 #include "Theme.h"
 
 #include <QApplication>
@@ -53,8 +54,17 @@ QJsonValue property(const MpvWidget *mpv, const char *name)
 
 int main(int argc, char *argv[])
 {
+    // Where the player keeps its settings and caches when nothing says
+    // otherwise (only asked, nothing is written there).
+    const QByteArray cacheHome = qgetenv("XDG_CACHE_HOME");
+    qunsetenv("XDG_CONFIG_HOME");
+    qunsetenv("XDG_CACHE_HOME");
+    const QString defaultConfigDir = PlaylistSession::configDir();
+    const QString defaultCacheDir = PlaylistSession::cacheDir();
     QTemporaryDir config;
     qputenv("XDG_CONFIG_HOME", config.path().toLocal8Bit());
+    // Caches too, unless the caller has a place for them.
+    qputenv("XDG_CACHE_HOME", cacheHome.isEmpty() ? (config.path() + QStringLiteral("/cache")).toLocal8Bit() : cacheHome);
 
     MpvWidget::prepareGraphics();
     QApplication app(argc, argv);
@@ -104,6 +114,8 @@ int main(int argc, char *argv[])
             {QStringLiteral("position-at-end"), late},
             {QStringLiteral("advancing"), late > early && early >= 0},
             {QStringLiteral("gl-renderer"), mpv->glRenderer()},
+            {QStringLiteral("config-dir-default"), defaultConfigDir},
+            {QStringLiteral("cache-dir-default"), defaultCacheDir},
         };
         if (const auto *surface = window.findChild<QOpenGLWidget *>(QStringLiteral("MpvGlSurface"))) {
             const QSurfaceFormat format = surface->format();

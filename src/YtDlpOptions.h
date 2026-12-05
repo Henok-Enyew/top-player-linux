@@ -37,7 +37,8 @@ struct Browser {
     QString id;
     QString name;
 };
-// Firefox first (the most reliable cookies on Linux), then the Chromium family.
+// Firefox first (the most reliable cookies on Linux, and the only ones
+// macOS hands over without asking), then the Chromium family.
 QList<Browser> detectBrowsers();
 
 // True if yt-dlp's `error` is YouTube's bot check.

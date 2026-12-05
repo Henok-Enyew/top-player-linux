@@ -336,6 +336,10 @@ void EmptyStateTest::dropOnEmptyState()
 
 int main(int argc, char *argv[])
 {
+    // Settings and caches in a folder of the test's own, not the player's.
+    QTemporaryDir home;
+    qputenv("XDG_CONFIG_HOME", (home.path() + QStringLiteral("/config")).toLocal8Bit());
+    qputenv("XDG_CACHE_HOME", (home.path() + QStringLiteral("/cache")).toLocal8Bit());
     QApplication app(argc, argv);
     // libmpv requires the C numeric locale; QApplication may have changed it.
     std::setlocale(LC_NUMERIC, "C");

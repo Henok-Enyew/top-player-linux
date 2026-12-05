@@ -1,4 +1,5 @@
 #include "StreamCatalog.h"
+#include "PlaylistSession.h"
 
 #include <QDir>
 #include <QFile>
@@ -289,7 +290,7 @@ bool hasGenre(const Station &station, const QString &genre)
 
 QString cacheDir()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/top-player/streams");
+    return PlaylistSession::cacheDir() + QStringLiteral("/streams");
 }
 
 QString cacheFile(const QString &key)
