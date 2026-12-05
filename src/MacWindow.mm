@@ -1,0 +1,144 @@
+#include "MacWindow.h"
+
+#include <QByteArray>
+#include <QGuiApplication>
+#include <QRectF>
+#include <QWindow>
+
+#import <AppKit/AppKit.h>
+
+#include <cmath>
+
+namespace {
+
+NSWindow *nativeWindow(QWindow *window)
+{
+    // Only Cocoa's windows are NSViews (the tests run on "offscreen").
+    if (!window || !window->handle() || QGuiApplication::platformName() != QLatin1String("cocoa"))
+        return nil;
+    // A top-level QWindow's id is its NSView.
+    NSView *view = (__bridge NSView *)reinterpret_cast<void *>(window->winId());
+    return view.window;
+}
+
+constexpr NSWindowButton kTrafficLights[] = {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton};
+
+// The rectangle the visible traffic lights take in the window, origin at its
+// top left as Qt has it; empty if none shows.
+QRectF trafficLightsRect(NSWindow *native)
+{
+    NSRect all = NSZeroRect;
+    for (NSWindowButton which : kTrafficLights) {
+        NSButton *button = [native standardWindowButton:which];
+        if (!button || button.hidden)
+            continue;
+        const NSRect frame = [button convertRect:button.bounds toView:nil];
+        all = NSIsEmptyRect(all) ? frame : NSUnionRect(all, frame);
+    }
+    if (NSIsEmptyRect(all))
+        return {};
+    return QRectF(NSMinX(all), NSHeight(native.frame) - NSMaxY(all), NSWidth(all), NSHeight(all));
+}
+
+} // namespace
+
+namespace MacWindow {
+
+void adoptTitleBar(QWindow *window)
+{
+    NSWindow *native = nativeWindow(window);
+    if (!native)
+        return;
+    native.titleVisibility = NSWindowTitleHidden;
+}
+
+int titleBarHeight(QWindow *window)
+{
+    NSWindow *native = nativeWindow(window);
+    if (!native || !(native.styleMask & NSWindowStyleMaskTitled))
+        return 0;
+    // What the frame adds above the area the system leaves to the content.
+    const CGFloat height = NSHeight(native.frame) - NSMaxY(native.contentLayoutRect);
+    return static_cast<int>(std::lround(height));
+}
+
+int trafficLightsWidth(QWindow *window)
+{
+    NSWindow *native = nativeWindow(window);
+    if (!native)
+        return 0;
+    const QRectF lights = trafficLightsRect(native);
+    return lights.isEmpty() ? 0 : static_cast<int>(std::lround(lights.right() + lights.left()));
+}
+
+void setTrafficLightsVisible(QWindow *window, bool visible)
+{
+    NSWindow *native = nativeWindow(window);
+    if (!native)
+        return;
+    for (NSWindowButton which : kTrafficLights)
+        [native standardWindowButton:which].hidden = !visible;
+}
+
+void titleBarDoubleClicked(QWindow *window)
+{
+    NSWindow *native = nativeWindow(window);
+    if (!native)
+        return;
+    NSString *action = [NSUserDefaults.standardUserDefaults stringForKey:@"AppleActionOnDoubleClick"];
+    if ([action isEqualToString:@"None"])
+        return;
+    if ([action isEqualToString:@"Minimize"])
+        [native performMiniaturize:nil];
+    else
+        [native performZoom:nil];
+}
+
+QVariantMap describe(QWindow *window)
+{
+    NSWindow *native = nativeWindow(window);
+    if (!native)
+        return {};
+    const QRectF lights = trafficLightsRect(native);
+    return {
+        {QStringLiteral("titled"), bool(native.styleMask & NSWindowStyleMaskTitled)},
+        {QStringLiteral("fullSizeContent"), bool(native.styleMask & NSWindowStyleMaskFullSizeContentView)},
+        {QStringLiteral("resizable"), bool(native.styleMask & NSWindowStyleMaskResizable)},
+        {QStringLiteral("titleHidden"), native.titleVisibility == NSWindowTitleHidden},
+        {QStringLiteral("titleBarTransparent"), bool(native.titlebarAppearsTransparent)},
+        {QStringLiteral("titleBarHeight"), titleBarHeight(window)},
+        {QStringLiteral("trafficLights"), lights.isEmpty() ? QVariant() : QVariant(lights)},
+        {QStringLiteral("level"), static_cast<int>(native.level)},
+        {QStringLiteral("onAllSpaces"), bool(native.collectionBehavior & NSWindowCollectionBehaviorCanJoinAllSpaces)},
+    };
+}
+
+QString viewClassAt(QWindow *window, const QPointF &pos)
+{
+    NSWindow *native = nativeWindow(window);
+    NSView *frame = native.contentView.superview;
+    if (!frame)
+        return {};
+    // hitTest: takes a point in the coordinates of the view's superview; the
+    // frame view has none, and its own are the window's, origin bottom left.
+    NSView *hit = [frame hitTest:NSMakePoint(pos.x(), NSHeight(native.frame) - pos.y())];
+    return hit ? QString::fromNSString(hit.className) : QString();
+}
+
+QImage grabFrame(QWindow *window)
+{
+    NSWindow *native = nativeWindow(window);
+    NSView *frame = native.contentView.superview;
+    if (!frame)
+        return {};
+    NSBitmapImageRep *bitmap = [frame bitmapImageRepForCachingDisplayInRect:frame.bounds];
+    if (!bitmap)
+        return {};
+    [frame cacheDisplayInRect:frame.bounds toBitmapImageRep:bitmap];
+    NSData *png = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    QImage image = QImage::fromData(QByteArray::fromNSData(png), "PNG");
+    image.setDevicePixelRatio(native.backingScaleFactor);
+    return image;
+}
+
+} // namespace MacWindow

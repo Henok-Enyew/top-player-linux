@@ -10,6 +10,9 @@
 // of its own, not the player's.
 
 #include "MainWindow.h"
+#ifdef Q_OS_MACOS
+#include "MacWindow.h"
+#endif
 #include "MpvWidget.h"
 #include "Theme.h"
 
@@ -18,6 +21,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QOpenGLWidget>
+#include <QPainter>
 #include <QSurfaceFormat>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -52,7 +56,9 @@ int main(int argc, char *argv[])
                                QStringLiteral("n"), QStringLiteral("4"));
     QCommandLineOption shot(QStringLiteral("shot"), QStringLiteral("Save a picture of the window here."), QStringLiteral("png"));
     QCommandLineOption mini(QStringLiteral("mini"), QStringLiteral("Switch to the mini player first."));
-    parser.addOptions({seconds, shot, mini});
+    QCommandLineOption fullScreen(QStringLiteral("fullscreen"), QStringLiteral("Go fullscreen first."));
+    QCommandLineOption onTop(QStringLiteral("on-top"), QStringLiteral("Turn Always on Top on first."));
+    parser.addOptions({seconds, shot, mini, fullScreen, onTop});
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("The file or URL to play."));
     parser.process(app);
     if (parser.positionalArguments().size() != 1)
@@ -63,8 +69,12 @@ int main(int argc, char *argv[])
     window.show();
     window.startSession(false);
     window.openFiles(parser.positionalArguments());
+    if (parser.isSet(onTop))
+        window.setAlwaysOnTop(true);
     if (parser.isSet(mini))
         window.setMiniPlayer(true);
+    if (parser.isSet(fullScreen))
+        window.toggleFullScreen();
     auto *mpv = window.findChild<MpvWidget *>();
 
     const int playMs = qMax(1, parser.value(seconds).toInt()) * 1000;
@@ -89,8 +99,53 @@ int main(int argc, char *argv[])
                                  "estimated-vf-fps", "frame-drop-count", "audio-codec-name", "current-ao",
                                  "audio-device", "volume", "media-title", "mpv-version", "ffmpeg-version"})
             report.insert(QString::fromLatin1(name), property(mpv, name));
-        if (parser.isSet(shot))
-            report.insert(QStringLiteral("shot-saved"), window.grab().save(parser.value(shot)));
+#ifdef Q_OS_MACOS
+        QVariantMap macWindow = MacWindow::describe(window.windowHandle());
+        // (A rectangle has no JSON form of its own.)
+        if (const QRectF lights = macWindow.value(QStringLiteral("trafficLights")).toRectF(); lights.isValid())
+            macWindow.insert(QStringLiteral("trafficLights"),
+                             QStringLiteral("%1,%2 %3x%4").arg(lights.x()).arg(lights.y()).arg(lights.width()).arg(lights.height()));
+        // Who the system would give a click: the traffic lights are its own,
+        // the rest of the title bar has to reach the player.
+        const auto clickGoesTo = [&window](const QWidget *widget, const char *name) {
+            if (!widget || !widget->isVisible())
+                return QStringLiteral("(not shown)");
+            return MacWindow::viewClassAt(window.windowHandle(),
+                                          QPointF(widget->mapTo(&window, widget->rect().center())))
+                   + QStringLiteral(" @ ") + QString::fromLatin1(name);
+        };
+        macWindow.insert(QStringLiteral("click-on-pin-button"),
+                         clickGoesTo(window.findChild<QWidget *>(QStringLiteral("PinButton")), "pin"));
+        macWindow.insert(QStringLiteral("click-on-title"),
+                         clickGoesTo(window.findChild<QWidget *>(QStringLiteral("TitleLabel")), "title"));
+        macWindow.insert(QStringLiteral("click-on-close-light"),
+                         MacWindow::viewClassAt(window.windowHandle(), QPointF(16, 16)));
+        macWindow.insert(QStringLiteral("window-state"),
+                         window.isFullScreen() ? QStringLiteral("fullscreen")
+                                               : window.isMaximized() ? QStringLiteral("maximized") : QStringLiteral("normal"));
+        macWindow.insert(QStringLiteral("title-bar-shown"), window.findChild<QWidget *>(QStringLiteral("TitleBar"))->isVisible());
+        macWindow.insert(QStringLiteral("window-size"),
+                         QStringLiteral("%1x%2").arg(window.width()).arg(window.height()));
+        report.insert(QStringLiteral("mac-window"), QJsonObject::fromVariantMap(macWindow));
+#endif
+        if (parser.isSet(shot)) {
+            QPixmap picture = window.grab();
+#ifdef Q_OS_MACOS
+            // The traffic lights are the system's: Qt's picture of the
+            // window has none, so they are copied in from AppKit's.
+            const QVariantMap native = MacWindow::describe(window.windowHandle());
+            const QRectF lights = native.value(QStringLiteral("trafficLights")).toRectF().adjusted(-2, -2, 2, 2);
+            const QImage frame = MacWindow::grabFrame(window.windowHandle());
+            if (lights.isValid() && !frame.isNull()) {
+                const qreal scale = frame.devicePixelRatio();
+                QPainter painter(&picture);
+                painter.drawImage(lights, frame, QRectF(lights.topLeft() * scale, lights.size() * scale));
+            }
+            if (!frame.isNull())
+                frame.save(parser.value(shot) + QStringLiteral(".frame.png"));
+#endif
+            report.insert(QStringLiteral("shot-saved"), picture.save(parser.value(shot)));
+        }
         std::printf("%s", QJsonDocument(report).toJson(QJsonDocument::Indented).constData());
         std::fflush(stdout);
         QCoreApplication::exit(late > early && early >= 0 ? 0 : 1);

@@ -10,6 +10,9 @@
 #include "LiveStreamDialog.h"
 #include "LyricsController.h"
 #include "LyricsView.h"
+#ifdef Q_OS_MACOS
+#include "MacWindow.h"
+#endif
 #include "MediaCutterDialog.h"
 #include "MediaDownloaderDialog.h"
 #include "MediaSearchDialog.h"
@@ -210,7 +213,15 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , m_mpv(new MpvWidget(this))
 {
+#ifdef Q_OS_MACOS
+    // The system's frame, for its traffic lights, corners and edges. The
+    // title bar below is laid out under a see-through one (MacWindow.h),
+    // so the window's own margin for it is not wanted.
+    setWindowFlags(windowFlags() | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint);
+    setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+#else
     setWindowFlag(Qt::FramelessWindowHint);
+#endif
     setAcceptDrops(true);
     setMinimumSize(kMinimumSize);
     // Clicking the video takes keyboard focus back from the playlist, so the
@@ -917,8 +928,12 @@ void MainWindow::exitFullScreen()
         return;
     }
     showNormal();
+#ifndef Q_OS_MACOS
+    // (macOS puts the window back itself, also when the green button took
+    // it to fullscreen and nothing was noted here.)
     if (m_geometryBeforeFullScreen.isValid())
         setGeometry(m_geometryBeforeFullScreen);
+#endif
 }
 
 void MainWindow::setAlwaysOnTop(bool onTop)
@@ -1011,6 +1026,27 @@ void MainWindow::changeEvent(QEvent *event)
     }
 }
 
+#ifdef Q_OS_MACOS
+void MainWindow::showEvent(QShowEvent *event)
+{
+    QMainWindow::showEvent(event);
+    // Also after a change of window flags, which makes the window anew.
+    applyMacChrome();
+}
+
+void MainWindow::applyMacChrome()
+{
+    QWindow *window = windowHandle();
+    if (!window)
+        return;
+    MacWindow::adoptTitleBar(window);
+    // The mini player is the picture and nothing else.
+    MacWindow::setTrafficLightsVisible(window, !m_mini);
+    if (!m_mini && !isFullScreen())
+        m_titleBar->fitSystemTitleBar(MacWindow::trafficLightsWidth(window), MacWindow::titleBarHeight(window));
+}
+#endif
+
 void MainWindow::closeEvent(QCloseEvent *event)
 {
     m_playlist->saveSession(m_restarting);
@@ -1033,6 +1069,9 @@ void MainWindow::updateChrome()
     m_wasImmersive = immersive;
 
     m_titleBar->setVisible(!immersive);
+#ifdef Q_OS_MACOS
+    applyMacChrome();
+#endif
     setControlsOverlaid(immersive);
     // The playlist drawer stays as it is: only the user opens or closes it.
     if (immersive) {
@@ -1147,8 +1186,11 @@ void MainWindow::updateManualResize(const QPoint &globalPos)
     const ManualResize &resize = *m_manualResize;
     const QPoint delta = globalPos - resize.origin;
     if (!resize.edges) {
-        if (pos() != resize.geometry.topLeft() + delta)
-            move(resize.geometry.topLeft() + delta);
+        // move() places the frame, the geometry noted is the content's:
+        // the same thing only while the window has no frame.
+        const QPoint target = resize.geometry.topLeft() + delta - (geometry().topLeft() - pos());
+        if (pos() != target)
+            move(target);
         return;
     }
     const QSize min = minimumSize().expandedTo(minimumSizeHint().boundedTo(minimumSize()));
@@ -1729,6 +1771,11 @@ void MainWindow::dropEvent(QDropEvent *event)
 Qt::Edges MainWindow::edgesAt(const QPoint &pos) const
 {
     Qt::Edges edges;
+#ifdef Q_OS_MACOS
+    // The system's frame resizes the window at its edges.
+    Q_UNUSED(pos);
+    return edges;
+#endif
     if (isFullScreen() || isMaximized() || !rect().contains(pos))
         return edges;
     const int margin = m_mini ? kMiniResizeMargin : kResizeMargin;

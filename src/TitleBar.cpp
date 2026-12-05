@@ -1,5 +1,8 @@
 #include "TitleBar.h"
 #include "Icons.h"
+#ifdef Q_OS_MACOS
+#include "MacWindow.h"
+#endif
 #include "Theme.h"
 
 #include <QApplication>
@@ -18,6 +21,10 @@ namespace {
 constexpr int kButtonWidth = 40;
 constexpr int kButtonHeight = 26;
 constexpr int kFadeMs = 140;
+#ifdef Q_OS_MACOS
+// Room for the traffic lights until the window says where they are.
+constexpr int kTrafficLightsWidth = 78;
+#endif
 
 // A window button that fades a rounded highlight in and out under the mouse
 // (red for the close button) instead of switching flat squares on and off.
@@ -134,6 +141,17 @@ TitleBar::TitleBar(QWidget *window)
     layout->addWidget(m_maximizeButton);
     layout->addWidget(fullScreen);
     layout->addWidget(close);
+#ifdef Q_OS_MACOS
+    // The traffic lights close, minimize and go fullscreen; the Dock and the
+    // menu bar say which app this is. What is left is the title, centred
+    // between the lights and the two buttons, which take about as much room.
+    for (QWidget *widget : {static_cast<QWidget *>(logo), static_cast<QWidget *>(appName), static_cast<QWidget *>(minimize),
+                            static_cast<QWidget *>(m_maximizeButton), static_cast<QWidget *>(fullScreen),
+                            static_cast<QWidget *>(close)})
+        widget->hide();
+    m_title->setAlignment(Qt::AlignCenter);
+    layout->setContentsMargins(kTrafficLightsWidth, 0, 4, 0);
+#endif
 
     connect(mini, &QToolButton::clicked, this, &TitleBar::miniPlayerRequested);
     connect(m_pinButton, &QToolButton::toggled, this, &TitleBar::pinToggled);
@@ -157,6 +175,22 @@ void TitleBar::setPinned(bool pinned)
     m_pinButton->setChecked(pinned);
 }
 
+#ifdef Q_OS_MACOS
+void TitleBar::fitSystemTitleBar(int trafficLightsWidth, int height)
+{
+    if (trafficLightsWidth > 0) {
+        QMargins margins = layout()->contentsMargins();
+        margins.setLeft(trafficLightsWidth);
+        layout()->setContentsMargins(margins);
+    }
+    // Over the skin's own height; the line under the bar is part of it.
+    if (height > 1 && height != m_systemHeight) {
+        m_systemHeight = height;
+        setStyleSheet(QStringLiteral("#TitleBar { min-height: %1px; max-height: %1px; }").arg(height - 1));
+    }
+}
+#endif
+
 bool TitleBar::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_window && event->type() == QEvent::WindowStateChange)
@@ -167,7 +201,12 @@ bool TitleBar::eventFilter(QObject *watched, QEvent *event)
 void TitleBar::mouseDoubleClickEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton) {
+#ifdef Q_OS_MACOS
+        // Zoom, minimize or nothing: as set in System Settings.
+        MacWindow::titleBarDoubleClicked(m_window->windowHandle());
+#else
         m_window->isMaximized() ? m_window->showNormal() : m_window->showMaximized();
+#endif
         event->accept();
         return;
     }

@@ -976,6 +976,11 @@ void TransportTest::miniPlayerDragMoves()
 
 void TransportTest::resizeFromEdges()
 {
+#ifdef Q_OS_MACOS
+    // The window has the system's frame there, which resizes it at its edges.
+    QCOMPARE(m_window->edgesAt(QPoint(m_window->width() - 2, m_window->height() / 2)), Qt::Edges());
+    QSKIP("macOS resizes the window at its edges itself");
+#endif
     // No window manager under Xvfb: the window resizes itself.
     const QRect before = m_window->geometry();
     QCOMPARE(m_window->edgesAt(QPoint(before.width() - 2, before.height() / 2)), Qt::Edges(Qt::RightEdge));
@@ -1041,11 +1046,14 @@ void TransportTest::miniPlayerResizes()
     QTRY_COMPARE(m_window->height(), before.height() + 50);
     QTRY_COMPARE(m_window->geometry().bottomRight(), before.bottomRight());
 
-    // So do the edges, even under the floating controls.
+#ifndef Q_OS_MACOS
+    // So do the edges, even under the floating controls. (On macOS the
+    // system's frame resizes the window at its edges.)
     const QRect grown = m_window->geometry();
     drag(m_window, QPoint(grown.width() / 2, grown.height() - 3), QPoint(grown.width() / 2, grown.height() - 43));
     QTRY_COMPARE(m_window->height(), grown.height() - 40);
     QVERIFY(m_window->isMiniPlayer());
+#endif
 
     // The new size is kept for next time.
     const QSize mini = m_window->size();

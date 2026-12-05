@@ -152,6 +152,9 @@ public:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void changeEvent(QEvent *event) override;
+#ifdef Q_OS_MACOS
+    void showEvent(QShowEvent *event) override;
+#endif
     void closeEvent(QCloseEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
@@ -185,6 +188,12 @@ private:
     // Shows or hides the title bar, control bar and drawer for fullscreen
     // and the mini player.
     void updateChrome();
+#ifdef Q_OS_MACOS
+    // Fits the system's title bar to the player's: no title text of its own,
+    // traffic lights hidden in the mini player, the title bar as tall as the
+    // system's and clear of the buttons.
+    void applyMacChrome();
+#endif
     // Takes the control bar out of the layout to float over the video, or puts it back.
     void setControlsOverlaid(bool overlaid);
     // Places the floating control bar and the mini player's buttons.

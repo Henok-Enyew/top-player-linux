@@ -11,6 +11,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
+if(APPLE)
+    # The macOS window, media keys and Finder are reached through AppKit.
+    enable_language(OBJCXX)
+    set(CMAKE_OBJCXX_STANDARD 17)
+    set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
+endif()
+
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
 endif()
@@ -194,6 +201,12 @@ target_link_libraries(top-player-core PUBLIC
     PkgConfig::MPV
     ZLIB::ZLIB
 )
+
+if(APPLE)
+    target_sources(top-player-core PRIVATE src/MacWindow.h src/MacWindow.mm)
+    set_source_files_properties(src/MacWindow.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(top-player-core PUBLIC "-framework AppKit")
+endif()
 
 if(TARGET Qt6::DBus)
     target_sources(top-player-core PRIVATE src/MprisService.cpp src/MprisService.h)
