@@ -1,6 +1,9 @@
 #include "FileShare.h"
 #include "HostTools.h"
 #include "Icons.h"
+#ifdef Q_OS_MACOS
+#include "MacDesktop.h"
+#endif
 #include "MediaFiles.h"
 
 #include <QApplication>
@@ -120,6 +123,10 @@ void showInFileManager(const QStringList &files)
 {
     if (files.isEmpty())
         return;
+#ifdef Q_OS_MACOS
+    if (MacDesktop::showInFinder(files))
+        return;
+#endif
 #ifdef TOPPLAYER_HAVE_DBUS
     // The freedesktop file manager interface opens the folder with the files
     // selected (Nautilus, Dolphin, Nemo, Thunar, Caja, ...).
@@ -134,6 +141,15 @@ void showInFileManager(const QStringList &files)
 #endif
     // Otherwise the folder, in whatever opens folders.
     QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(files.first()).absolutePath()));
+}
+
+QString showInFileManagerText()
+{
+#ifdef Q_OS_MACOS
+    return tr("Show in Finder");
+#else
+    return tr("Show in File Manager");
+#endif
 }
 
 void sendToTelegram(const QString &file, const Notify &notify)
@@ -208,7 +224,7 @@ void addActions(QMenu *menu, const QStringList &entries, const QStringList &titl
         return;
 
     if (!files.isEmpty()) {
-        QAction *show = menu->addAction(skinIcon(IconType::Folder), tr("Show in File Manager"), menu,
+        QAction *show = menu->addAction(skinIcon(IconType::Folder), showInFileManagerText(), menu,
                                         [files] { showInFileManager(files); });
         show->setObjectName(QStringLiteral("ShowInFileManagerAction"));
     }

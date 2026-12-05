@@ -6,6 +6,7 @@
 #include "AudioEffects.h"
 #include "ControlBar.h"
 #include "EmptyStateWidget.h"
+#include "FileShare.h"
 #include "HostTools.h"
 #include "LiveStreamDialog.h"
 #include "LyricsController.h"
@@ -879,7 +880,7 @@ void MainWindow::onClipExported(const QString &path)
     box->setAttribute(Qt::WA_DeleteOnClose);
     QPushButton *open = box->addButton(tr("Open in Player"), QMessageBox::AcceptRole);
     open->setObjectName(QStringLiteral("ClipOpenButton"));
-    QPushButton *show = box->addButton(tr("Show in File Manager"), QMessageBox::ActionRole);
+    QPushButton *show = box->addButton(FileShare::showInFileManagerText(), QMessageBox::ActionRole);
     show->setObjectName(QStringLiteral("ClipShowButton"));
     connect(box, &QMessageBox::buttonClicked, this, [this, open, show, path](QAbstractButton *button) {
         if (button == open)
@@ -892,6 +893,11 @@ void MainWindow::onClipExported(const QString &path)
 
 void MainWindow::showInFileManager(const QString &path)
 {
+#ifdef Q_OS_MACOS
+    // Finder, with the file selected.
+    FileShare::showInFileManager({path});
+    return;
+#endif
     const QUrl folder = QUrl::fromLocalFile(QFileInfo(path).absolutePath());
     // The freedesktop FileManager1 interface opens the folder with the file
     // selected (Nautilus, Dolphin, Nemo, Thunar, ...); else just open the folder.

@@ -124,7 +124,12 @@ void ShareTest::menuForFile()
 {
     QMenu menu;
     FileShare::addActions(&menu, {m_song}, {QStringLiteral("My Song")}, {});
-    QCOMPARE(actionTexts(&menu), (QStringList{QStringLiteral("Show in File Manager"), QStringLiteral("Share")}));
+#ifdef Q_OS_MACOS
+    QCOMPARE(FileShare::showInFileManagerText(), QStringLiteral("Show in Finder"));
+#else
+    QCOMPARE(FileShare::showInFileManagerText(), QStringLiteral("Show in File Manager"));
+#endif
+    QCOMPARE(actionTexts(&menu), (QStringList{FileShare::showInFileManagerText(), QStringLiteral("Share")}));
     auto *share = menu.findChild<QMenu *>(QStringLiteral("ShareMenu"));
     QVERIFY(share);
     const QStringList items = actionTexts(share);

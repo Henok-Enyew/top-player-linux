@@ -441,7 +441,7 @@ void LibraryPanel::showContextMenu(const QPoint &pos)
             FileShare::addActions(&menu, {path}, {item->text(0)},
                                   [this](const QString &label, const QString &value) { Q_EMIT message(label, value); });
         } else {
-            menu.addAction(skinIcon(IconType::Folder), tr("Show in File Manager"), this,
+            menu.addAction(skinIcon(IconType::Folder), FileShare::showInFileManagerText(), this,
                            [path] { FileShare::showInFileManager({path}); });
         }
         if (type == EntryType::Folder) {

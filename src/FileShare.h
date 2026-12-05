@@ -26,8 +26,11 @@ QString localFile(const QString &entry);
 // YouTube search for a song found by name ("ytdl://ytsearch1:...").
 QString webLink(const QString &entry);
 
-// Opens the file manager with `files` selected (their folder, if it can't select).
+// Opens the file manager with `files` selected (their folder, if it can't
+// select). On macOS that is Finder.
 void showInFileManager(const QStringList &files);
+// What the action is called here: "Show in File Manager", "Show in Finder".
+QString showInFileManagerText();
 // Starts Telegram Desktop's "send to" for `file`. Reports through `notify`
 // if Telegram Desktop isn't installed.
 void sendToTelegram(const QString &file, const Notify &notify);

@@ -5,7 +5,10 @@
 // runs against whatever it is given.
 //
 //   playcheck <file-or-url>... [--seconds N] [--shot window.png] [--mini]
-//             [--fullscreen] [--on-top] [--hold N]
+//             [--fullscreen] [--on-top] [--hold N] [--reveal]
+//
+// --reveal shows the first file in the file manager (Finder) as the report
+// is made, and says which app came to the front.
 //
 // --hold keeps it playing N more seconds after the report (which then comes
 // with the process id), for looking at it from outside.
@@ -14,7 +17,9 @@
 // of its own, not the player's.
 
 #include "MainWindow.h"
+#include "FileShare.h"
 #ifdef Q_OS_MACOS
+#include "MacDesktop.h"
 #include "MacNowPlaying.h"
 #include "MacWindow.h"
 #endif
@@ -66,7 +71,8 @@ int main(int argc, char *argv[])
     QCommandLineOption onTop(QStringLiteral("on-top"), QStringLiteral("Turn Always on Top on first."));
     QCommandLineOption hold(QStringLiteral("hold"), QStringLiteral("Keep playing this long after the report."),
                             QStringLiteral("n"), QStringLiteral("0"));
-    parser.addOptions({seconds, shot, mini, fullScreen, onTop, hold});
+    QCommandLineOption reveal(QStringLiteral("reveal"), QStringLiteral("Show the file in the file manager."));
+    parser.addOptions({seconds, shot, mini, fullScreen, onTop, hold, reveal});
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("The file or URL to play."));
     parser.process(app);
     if (parser.positionalArguments().isEmpty())
@@ -178,6 +184,16 @@ int main(int argc, char *argv[])
             report.insert(QStringLiteral("now-playing"), told);
         }
         report.insert(QStringLiteral("pid"), QCoreApplication::applicationPid());
+        if (parser.isSet(reveal)) {
+            report.insert(QStringLiteral("front-app-before-reveal"), MacDesktop::frontmostApp());
+            report.insert(QStringLiteral("reveal-action"), FileShare::showInFileManagerText());
+            FileShare::showInFileManager({parser.positionalArguments().constFirst()});
+            QElapsedTimer waited;
+            waited.start();
+            while (waited.elapsed() < 3000 && MacDesktop::frontmostApp() != QLatin1String("com.apple.finder"))
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            report.insert(QStringLiteral("front-app-after-reveal"), MacDesktop::frontmostApp());
+        }
 #endif
         if (parser.isSet(shot)) {
             QPixmap picture = window.grab();

@@ -204,12 +204,15 @@ target_link_libraries(top-player-core PUBLIC
 
 if(APPLE)
     target_sources(top-player-core PRIVATE
+        src/MacDesktop.h
+        src/MacDesktop.mm
         src/MacNowPlaying.h
         src/MacNowPlaying.mm
         src/MacWindow.h
         src/MacWindow.mm
     )
-    set_source_files_properties(src/MacNowPlaying.mm src/MacWindow.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    set_source_files_properties(src/MacDesktop.mm src/MacNowPlaying.mm src/MacWindow.mm
+        PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     # MediaPlayer: Now Playing and the media keys, which Linux has over MPRIS.
     target_link_libraries(top-player-core PUBLIC "-framework AppKit" "-framework MediaPlayer")
 endif()
