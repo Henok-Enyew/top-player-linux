@@ -260,6 +260,8 @@ private:
     QVBoxLayout *m_rootLayout = nullptr;
     bool m_controlsOverlaid = false;
     bool m_wasImmersive = false;
+    // The mini player has been put on every workspace and above other windows.
+    bool m_miniPinned = false;
     // The mini player, and the window it was opened from.
     bool m_mini = false;
     // Closing to restart in another display mode: the session is handed over.

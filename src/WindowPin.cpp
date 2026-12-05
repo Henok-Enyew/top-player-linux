@@ -3,6 +3,10 @@
 #include <QGuiApplication>
 #include <QWindow>
 
+#ifdef Q_OS_MACOS
+#include "MacWindow.h"
+#endif
+
 #ifdef TOPPLAYER_HAVE_XCB
 #include <QtGui/qguiapplication_platform.h>
 #include <xcb/xcb.h>
@@ -106,6 +110,23 @@ bool setKeepAbove(QWindow *window, bool on)
     sendToWindowManager(c, root, id, atom(c, "_NET_WM_STATE"), on ? 1u : 0u, atom(c, "_NET_WM_STATE_ABOVE"));
     xcb_flush(c);
     return true;
+}
+
+#elif defined(Q_OS_MACOS)
+
+bool isSupported()
+{
+    return QGuiApplication::platformName() == QLatin1String("cocoa");
+}
+
+bool setOnAllWorkspaces(QWindow *window, bool on)
+{
+    return MacWindow::setOnAllSpaces(window, on);
+}
+
+bool setKeepAbove(QWindow *window, bool on)
+{
+    return MacWindow::setFloating(window, on);
 }
 
 #else

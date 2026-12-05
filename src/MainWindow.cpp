@@ -1040,8 +1040,13 @@ void MainWindow::applyMacChrome()
     if (!window)
         return;
     MacWindow::adoptTitleBar(window);
-    // The mini player is the picture and nothing else.
+    // The mini player is the picture and nothing else, above everything on
+    // every desktop: a change of window flags puts the window's level back.
     MacWindow::setTrafficLightsVisible(window, !m_mini);
+    if (m_mini && m_miniPinned) {
+        WindowPin::setKeepAbove(window, true);
+        WindowPin::setOnAllWorkspaces(window, true);
+    }
     if (!m_mini && !isFullScreen())
         m_titleBar->fitSystemTitleBar(MacWindow::trafficLightsWidth(window), MacWindow::titleBarHeight(window));
 }
@@ -1289,11 +1294,17 @@ void MainWindow::setMiniPlayer(bool on)
         QPointer<MainWindow> self = this;
         QTimer::singleShot(kPinDelayMs, this, [self] {
             if (self && self->m_mini) {
+                self->m_miniPinned = true;
                 WindowPin::setKeepAbove(self->windowHandle(), true);
                 WindowPin::setOnAllWorkspaces(self->windowHandle(), true);
             }
         });
+#ifdef Q_OS_MACOS
+        // (Mission Control's word for a workspace.)
+        m_osd->showValue(tr("Mini Player"), WindowPin::isSupported() ? tr("On top, on every desktop") : tr("On top"));
+#else
         m_osd->showValue(tr("Mini Player"), WindowPin::isSupported() ? tr("On top, on every workspace") : tr("On top"));
+#endif
         // Wayland ignores both: offer the mode where they work.
         if (canUseX11Mode() && !isX11Mode())
             QTimer::singleShot(kPinDelayMs * 2, this, &MainWindow::offerX11Mode);
@@ -1301,6 +1312,7 @@ void MainWindow::setMiniPlayer(bool on)
     }
 
     saveMiniPlayerGeometry();
+    m_miniPinned = false;
     WindowPin::setOnAllWorkspaces(windowHandle(), false);
     if (!m_onTopBeforeMini)
         WindowPin::setKeepAbove(windowHandle(), false);

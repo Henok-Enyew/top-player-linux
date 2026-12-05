@@ -80,6 +80,32 @@ void setTrafficLightsVisible(QWindow *window, bool visible)
         [native standardWindowButton:which].hidden = !visible;
 }
 
+bool setFloating(QWindow *window, bool on)
+{
+    NSWindow *native = nativeWindow(window);
+    if (!native)
+        return false;
+    native.level = on ? NSFloatingWindowLevel : NSNormalWindowLevel;
+    return true;
+}
+
+bool setOnAllSpaces(QWindow *window, bool on)
+{
+    NSWindow *native = nativeWindow(window);
+    if (!native)
+        return false;
+    NSWindowCollectionBehavior behavior = native.collectionBehavior;
+    if (on) {
+        // (The two exclude each other: AppKit throws if both are set.)
+        behavior &= ~NSWindowCollectionBehaviorMoveToActiveSpace;
+        behavior |= NSWindowCollectionBehaviorCanJoinAllSpaces;
+    } else {
+        behavior &= ~NSWindowCollectionBehaviorCanJoinAllSpaces;
+    }
+    native.collectionBehavior = behavior;
+    return true;
+}
+
 void titleBarDoubleClicked(QWindow *window)
 {
     NSWindow *native = nativeWindow(window);

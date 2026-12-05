@@ -30,6 +30,13 @@ int trafficLightsWidth(QWindow *window);
 // picture and nothing else).
 void setTrafficLightsVisible(QWindow *window, bool visible);
 
+// Keeps the window above the windows of every app (the floating level, as
+// picture-in-picture players have), or back among them. False if there is
+// no such window.
+bool setFloating(QWindow *window, bool on);
+// Shows the window on every desktop (Space), or only on its own again.
+bool setOnAllSpaces(QWindow *window, bool on);
+
 // What a double click on a title bar does, as chosen in System Settings >
 // Desktop & Dock: zooms the window, minimizes it, or nothing.
 void titleBarDoubleClicked(QWindow *window);
