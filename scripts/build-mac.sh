@@ -5,7 +5,8 @@
 # put on PATH for this script only: no shell configuration is read or changed.
 #
 #   scripts/build-mac.sh            configure (first time) and build
-#   scripts/build-mac.sh --tests    also build the integration tests
+#   scripts/build-mac.sh --tests    also build the integration tests (and
+#                                   keep building them from then on)
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -24,10 +25,12 @@ export PATH
 PKG_CONFIG_PATH=$brew_prefix/opt/libarchive/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}
 export PKG_CONFIG_PATH
 
-tests=OFF
+# Without --tests the build folder keeps what it was set up with: tests that
+# were built once stay up to date with the player.
+tests=
 for arg in "$@"; do
     case $arg in
-    --tests) tests=ON ;;
+    --tests) tests=-DTOPPLAYER_BUILD_TESTS=ON ;;
     *)
         echo "build-mac.sh: unknown option $arg" >&2
         exit 2
@@ -38,6 +41,6 @@ done
 cmake -S "$root" -B "$build_dir" -G Ninja \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DCMAKE_PREFIX_PATH="$brew_prefix" \
-    -DTOPPLAYER_BUILD_TESTS=$tests
+    $tests
 cmake --build "$build_dir"
 echo "Built: $build_dir/Top Player.app"
