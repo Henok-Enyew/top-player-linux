@@ -40,4 +40,4 @@ cmake -S "$root" -B "$build_dir" -G Ninja \
     -DCMAKE_PREFIX_PATH="$brew_prefix" \
     -DTOPPLAYER_BUILD_TESTS=$tests
 cmake --build "$build_dir"
-echo "Built: $build_dir/top-player"
+echo "Built: $build_dir/Top Player.app"

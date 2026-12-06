@@ -7,6 +7,13 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QIcon>
+#ifdef Q_OS_MACOS
+#include "HostTools.h"
+
+#include <QFileInfo>
+#include <QFileOpenEvent>
+#include <QTimer>
+#endif
 #include <QNetworkProxyFactory>
 #include <QSurfaceFormat>
 
@@ -28,6 +35,50 @@ bool hasArgument(int argc, char *argv[], const char *name)
     return false;
 }
 
+#ifdef Q_OS_MACOS
+// Files opened from Finder (a double click, Open With, a drop on the Dock
+// icon) do not come on the command line: macOS hands them to the running
+// app, one event for each. Those of one go are opened together, like files
+// named on a command line.
+class FinderFiles : public QObject
+{
+public:
+    explicit FinderFiles(MainWindow *window)
+        : QObject(window)
+        , m_window(window)
+    {
+        m_together.setSingleShot(true);
+        m_together.setInterval(120);
+        QObject::connect(&m_together, &QTimer::timeout, this, [this] {
+            const QStringList files = m_files;
+            m_files.clear();
+            m_window->openFiles(files);
+            m_window->raise();
+            m_window->activateWindow();
+        });
+    }
+
+protected:
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        if (event->type() != QEvent::FileOpen)
+            return QObject::eventFilter(object, event);
+        const auto *open = static_cast<QFileOpenEvent *>(event);
+        const QString file = open->file().isEmpty() ? open->url().toString() : open->file();
+        if (!file.isEmpty()) {
+            m_files.append(file);
+            m_together.start();
+        }
+        return true;
+    }
+
+private:
+    MainWindow *m_window;
+    QStringList m_files;
+    QTimer m_together;
+};
+#endif
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -48,13 +99,23 @@ int main(int argc, char *argv[])
     QGuiApplication::setDesktopFileName(QStringLiteral("org.github.topplayer"));
     QApplication::setApplicationDisplayName(QStringLiteral("Top Player"));
     QApplication::setApplicationVersion(QStringLiteral(APP_VERSION));
+#ifdef Q_OS_MACOS
+    HostTools::useBundledTools();
+    // The app's own icon (TopPlayer.icns) is the one in the Dock; a program
+    // run outside an app has none, and gets the built-in logo.
+    const bool hasBundleIcon = QFileInfo::exists(QCoreApplication::applicationDirPath()
+                                                 + QStringLiteral("/../Resources/TopPlayer.icns"));
+#else
+    const bool hasBundleIcon = false;
+#endif
     // The installed icon theme wins; the built-in logo covers running from the build tree.
     QIcon icon = QIcon::fromTheme(QStringLiteral("org.github.topplayer"));
     if (icon.isNull()) {
         for (int size : {16, 24, 32, 48, 64, 128, 256})
             icon.addPixmap(appLogo(size, 1.0));
     }
-    QApplication::setWindowIcon(icon);
+    if (!hasBundleIcon)
+        QApplication::setWindowIcon(icon);
 
     // libmpv requires the C numeric locale; QApplication may have changed it.
     std::setlocale(LC_NUMERIC, "C");
@@ -99,6 +160,9 @@ int main(int argc, char *argv[])
 
     MainWindow window;
     window.resize(960, 540);
+#ifdef Q_OS_MACOS
+    app.installEventFilter(new FinderFiles(&window));
+#endif
     window.show();
 
     // Files on the command line replace the queue from the last run.

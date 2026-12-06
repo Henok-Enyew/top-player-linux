@@ -12,6 +12,17 @@ namespace HostTools {
 
 // True when running inside a Flatpak sandbox.
 bool inFlatpak();
+#ifdef Q_OS_MACOS
+// Puts the tools that come inside the app (Contents/Helpers) first on $PATH,
+// for find() and for everything the player starts: mpv's own YouTube support
+// runs yt-dlp, and yt-dlp runs ffmpeg and its JavaScript runtime. An app
+// opened from Finder is given a bare $PATH, so Homebrew's folders are added
+// at the end: a build without helpers of its own finds the tools there.
+// Call once the application object exists.
+void useBundledTools();
+// The folder those tools are in, or empty if the player has none of its own.
+QString bundledToolsDir();
+#endif
 // The path of `name` to run, or empty if it isn't available.
 QString find(const QString &name);
 // True if the system (outside the Flatpak, if in it) has a program `name`,

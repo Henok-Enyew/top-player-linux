@@ -232,7 +232,34 @@ elseif(NOT APPLE)
     message(STATUS "xcb not found: the mini player can't pin itself to every X11 workspace")
 endif()
 
-add_executable(top-player src/main.cpp)
+if(APPLE)
+    # On macOS the player is an app: "Top Player.app" in the build folder,
+    # which scripts/package-mac.sh makes self-contained. Its icon is the logo
+    # the player draws itself, set on the system's icon grid.
+    add_executable(top-player-iconset packaging/macos/make-iconset.cpp)
+    target_link_libraries(top-player-iconset PRIVATE top-player-core)
+    set(TOPPLAYER_ICONSET ${CMAKE_CURRENT_BINARY_DIR}/TopPlayer.iconset)
+    set(TOPPLAYER_ICNS ${CMAKE_CURRENT_BINARY_DIR}/TopPlayer.icns)
+    add_custom_command(OUTPUT ${TOPPLAYER_ICNS}
+        COMMAND ${CMAKE_COMMAND} -E env QT_QPA_PLATFORM=offscreen
+                $<TARGET_FILE:top-player-iconset> ${TOPPLAYER_ICONSET}
+        COMMAND iconutil --convert icns --output ${TOPPLAYER_ICNS} ${TOPPLAYER_ICONSET}
+        DEPENDS top-player-iconset
+        COMMENT "Making the app icon"
+        VERBATIM)
+    # Homebrew's libraries are built for the macOS they were installed on.
+    execute_process(COMMAND sw_vers -productVersion
+        OUTPUT_VARIABLE TOPPLAYER_MACOS_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE)
+    string(REGEX REPLACE "^([0-9]+).*$" "\\1.0" TOPPLAYER_MACOS_MINIMUM "${TOPPLAYER_MACOS_VERSION}")
+
+    add_executable(top-player MACOSX_BUNDLE src/main.cpp ${TOPPLAYER_ICNS})
+    set_source_files_properties(${TOPPLAYER_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(top-player PROPERTIES
+        OUTPUT_NAME "Top Player"
+        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist.in)
+else()
+    add_executable(top-player src/main.cpp)
+endif()
 target_link_libraries(top-player PRIVATE top-player-core)
 
 if(TOPPLAYER_BUILD_TESTS)
@@ -240,7 +267,9 @@ if(TOPPLAYER_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
-install(TARGETS top-player RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS top-player
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    BUNDLE DESTINATION .)
 install(FILES packaging/linux/org.github.topplayer.desktop
     DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES packaging/linux/org.github.topplayer.metainfo.xml

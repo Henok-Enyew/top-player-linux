@@ -1,6 +1,8 @@
 #include "HostTools.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -47,6 +49,29 @@ bool inFlatpak()
 {
     return QFileInfo::exists(QStringLiteral("/.flatpak-info"));
 }
+
+#ifdef Q_OS_MACOS
+QString bundledToolsDir()
+{
+    // Top Player.app/Contents/MacOS/<program>, next to Contents/Helpers.
+    const QDir helpers(QCoreApplication::applicationDirPath() + QStringLiteral("/../Helpers"));
+    return helpers.exists() ? helpers.canonicalPath() : QString();
+}
+
+void useBundledTools()
+{
+    QStringList path = qEnvironmentVariable("PATH").split(QLatin1Char(':'), Qt::SkipEmptyParts);
+    if (const QString helpers = bundledToolsDir(); !helpers.isEmpty()) {
+        path.removeAll(helpers);
+        path.prepend(helpers);
+    }
+    for (const QString &fallback : {QStringLiteral("/opt/homebrew/bin"), QStringLiteral("/usr/local/bin")}) {
+        if (!path.contains(fallback) && QFileInfo(fallback).isDir())
+            path.append(fallback);
+    }
+    qputenv("PATH", path.join(QLatin1Char(':')).toLocal8Bit());
+}
+#endif
 
 QString find(const QString &name)
 {
