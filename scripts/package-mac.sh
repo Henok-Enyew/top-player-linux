@@ -78,6 +78,14 @@ find "$app/Contents" -type f ! -path "$app/Contents/Resources/yt-dlp/*" | while 
         otool -L "$file" 2>/dev/null | tail -n +2 | awk '{print $1}' \
             | grep -vE '^(/usr/lib/|/System/|@executable_path/|@loader_path/|@rpath/)' \
             | sed "s|^|${file#"$app/"}: |" >> "$outside" || true
+        # Nor may it be told to look for libraries there (the player itself
+        # was linked with Homebrew's folder as a place to search).
+        otool -l "$file" 2>/dev/null \
+            | awk '$1 == "cmd" { rpath = ($2 == "LC_RPATH") } rpath && $1 == "path" { print $2 }' \
+            | grep "^$brew_prefix/" | while IFS= read -r searched; do
+            install_name_tool -delete_rpath "$searched" "$file" 2>/dev/null \
+                || echo "${file#"$app/"}: searches $searched for libraries" >> "$outside"
+        done
         codesign --force --sign - "$file" 2>/dev/null
         ;;
     esac
