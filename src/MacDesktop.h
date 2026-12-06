@@ -8,7 +8,9 @@
 namespace MacDesktop {
 
 // False in a process without windows on the screen (the tests, which run on
-// Qt's "offscreen"): nothing here reaches for the user's desktop then.
+// Qt's "offscreen"), and when $TOPPLAYER_DESKTOP is "off" (a test that
+// shares files, run on the screen): nothing here reaches for the user's
+// desktop then, and no app of theirs is opened.
 bool isAvailable();
 
 // Brings Finder forward with `files` selected in their folder (a folder

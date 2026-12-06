@@ -34,7 +34,8 @@ namespace MacDesktop {
 
 bool isAvailable()
 {
-    return QGuiApplication::platformName() == QLatin1String("cocoa");
+    return QGuiApplication::platformName() == QLatin1String("cocoa")
+        && qEnvironmentVariable("TOPPLAYER_DESKTOP") != QLatin1String("off");
 }
 
 bool showInFinder(const QStringList &files)

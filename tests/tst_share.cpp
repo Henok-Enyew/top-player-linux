@@ -44,6 +44,9 @@ private:
 
 void ShareTest::initTestCase()
 {
+    // The fakes below stand in for the desktop's apps. On macOS the player
+    // would hand files to Mail and the share sheet themselves: not from a test.
+    qputenv("TOPPLAYER_DESKTOP", "off");
     QVERIFY(m_dir.isValid());
     m_bin = m_dir.filePath(QStringLiteral("bin"));
     QVERIFY(QDir().mkpath(m_bin));

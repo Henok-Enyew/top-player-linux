@@ -169,8 +169,8 @@ void sendToTelegram(const QString &file, const Notify &notify)
             !program.isEmpty() && QProcess::startDetached(program, {QStringLiteral("-sendpath"), file})) {
             if (notify)
                 notify(tr("Sharing on Telegram:"), name);
-        } else if (MacDesktop::hasTelegramForMac() && MacDesktop::showShareSheet({file})) {
-            if (notify)
+        } else if (MacDesktop::hasTelegramForMac()) {
+            if (MacDesktop::showShareSheet({file}) && notify)
                 notify(tr("Pick Telegram in the share sheet"), name);
         } else if (notify) {
             notify(tr("Telegram is not installed"), tr("Copy the file and paste it in a chat instead"));
