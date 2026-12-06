@@ -226,6 +226,10 @@ MainWindow::MainWindow(QWidget *parent)
     // so the window's own margin for it is not wanted.
     setWindowFlags(windowFlags() | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint);
     setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+    // Only for the see-through sidebar, and only if it is wanted: the
+    // window is otherwise the solid one it always was.
+    if (QGuiApplication::platformName() == QLatin1String("cocoa") && Theme::savedSeeThroughSidebar())
+        setAttribute(Qt::WA_TranslucentBackground);
 #else
     setWindowFlag(Qt::FramelessWindowHint);
 #endif
@@ -976,6 +980,24 @@ void MainWindow::setAlwaysOnTop(bool onTop)
 }
 
 #ifdef Q_OS_MACOS
+bool MainWindow::setSeeThroughSidebar(bool on)
+{
+    Theme::saveSeeThroughSidebar(on);
+    if (!testAttribute(Qt::WA_TranslucentBackground))
+        return false;
+    m_drawer->setSeeThrough(on);
+    placeSidebarBackdrop();
+    return true;
+}
+
+void MainWindow::placeSidebarBackdrop()
+{
+    if (!testAttribute(Qt::WA_TranslucentBackground) || !windowHandle())
+        return;
+    const bool shows = m_drawer->isSeeThrough() && m_drawer->isVisible();
+    MacWindow::setBackdrop(windowHandle(), shows ? QRect(m_drawer->mapTo(this, QPoint(0, 0)), m_drawer->size()) : QRect());
+}
+
 void MainWindow::toggleZoom()
 {
     if (m_mini)
@@ -1083,6 +1105,10 @@ void MainWindow::applyMacChrome()
     if (!window)
         return;
     MacWindow::adoptTitleBar(window);
+    if (testAttribute(Qt::WA_TranslucentBackground)) {
+        m_drawer->setSeeThrough(Theme::savedSeeThroughSidebar());
+        placeSidebarBackdrop();
+    }
     // The mini player is the picture and nothing else, above everything on
     // every desktop: a change of window flags puts the window's level back.
     MacWindow::setTrafficLightsVisible(window, !m_mini);
@@ -1533,6 +1559,13 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         placeOverlays();
         return QMainWindow::eventFilter(watched, event);
     }
+#ifdef Q_OS_MACOS
+    if (watched == m_drawer
+        && (type == QEvent::Resize || type == QEvent::Move || type == QEvent::Show || type == QEvent::Hide)) {
+        placeSidebarBackdrop();
+        return QMainWindow::eventFilter(watched, event);
+    }
+#endif
     // Resizing from the edges, whatever widget is under the pointer there
     // (the floating controls, the lyrics, the playlist...).
     if ((type == QEvent::MouseButtonPress || type == QEvent::MouseButtonDblClick || type == QEvent::MouseButtonRelease

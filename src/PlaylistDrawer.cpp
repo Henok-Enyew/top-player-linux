@@ -20,11 +20,13 @@
 #include <QLinearGradient>
 #include <QMenu>
 #include <QMimeData>
+#include <QPaintEvent>
 #include <QPainter>
 #include <QMouseEvent>
 #include <QPropertyAnimation>
 #include <QSet>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QStyledItemDelegate>
 #include <QToolTip>
 #include <QTabBar>
@@ -998,6 +1000,38 @@ void PlaylistDrawer::updateCount()
         shown += m_view->isRowHidden(row) ? 0 : 1;
     m_countLabel->setText(QStringLiteral("(%1/%2)").arg(shown).arg(total));
 }
+
+#ifdef Q_OS_MACOS
+void PlaylistDrawer::setSeeThrough(bool on)
+{
+    if (on == m_seeThrough)
+        return;
+    m_seeThrough = on;
+    // The lists stop painting a background of their own (see the skin).
+    setProperty("seeThrough", on);
+    const QList<QWidget *> inside = findChildren<QWidget *>();
+    for (QWidget *widget : inside) {
+        widget->style()->unpolish(widget);
+        widget->style()->polish(widget);
+    }
+    update();
+}
+
+void PlaylistDrawer::paintEvent(QPaintEvent *event)
+{
+    if (!m_seeThrough) {
+        QFrame::paintEvent(event);
+        return;
+    }
+    // In place of what the window painted here, not over it: most of what
+    // shows is the backdrop under the window, tinted with the panel's color.
+    QPainter painter(this);
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
+    painter.fillRect(event->rect(), Theme::withAlpha(Theme::Panel, 0.70));
+    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    painter.fillRect(QRect(0, 0, 1, height()), Theme::withAlpha(Theme::TextPrimary, 0.10));
+}
+#endif
 
 void PlaylistDrawer::setExpanded(bool expanded, bool animate)
 {

@@ -335,6 +335,21 @@ QSlider::handle:vertical:hover {
     background: transparent;
 }
 
+/* macOS, with the drawer see-through (PlaylistDrawer::setSeeThrough): what
+   is in it leaves the background to the drawer. */
+#PlaylistDrawer[seeThrough="true"] QListWidget,
+#PlaylistDrawer[seeThrough="true"] QTreeWidget,
+#PlaylistDrawer[seeThrough="true"] QStackedWidget,
+#PlaylistDrawer[seeThrough="true"] QScrollArea,
+#PlaylistDrawer[seeThrough="true"] #QueuePanel,
+#PlaylistDrawer[seeThrough="true"] #LibraryPanel,
+#PlaylistDrawer[seeThrough="true"] #QueueSourceBar,
+#PlaylistDrawer[seeThrough="true"] #PlaylistActionBar,
+#PlaylistDrawer[seeThrough="true"] #QueueActionBar,
+#PlaylistDrawer[seeThrough="true"] #LibraryActionBar {
+    background: transparent;
+}
+
 #PlaylistResizeHandle:hover {
     background: @accentGlow@;
 }

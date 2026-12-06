@@ -137,6 +137,12 @@ void setAppearance(const Appearance &appearance, bool animate = false);
 // [appearance] in settings.ini.
 Appearance savedAppearance();
 void saveAppearance(const Appearance &appearance);
+#ifdef Q_OS_MACOS
+// macOS: whether the playlist drawer lets what is behind the window show
+// through, blurred, as the system's sidebars do. Off until it is turned on.
+bool savedSeeThroughSidebar();
+void saveSeeThroughSidebar(bool on);
+#endif
 
 // The skin for `appearance`, with every @token@ of the template filled in.
 QString styleSheet(const Appearance &appearance);

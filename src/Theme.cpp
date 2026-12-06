@@ -630,6 +630,18 @@ void Theme::saveAppearance(const Appearance &appearance)
     settings.setValue(QStringLiteral("appearance/style"), known.style);
 }
 
+#ifdef Q_OS_MACOS
+bool Theme::savedSeeThroughSidebar()
+{
+    return QSettings(settingsFile(), QSettings::IniFormat).value(QStringLiteral("appearance/seeThroughSidebar"), false).toBool();
+}
+
+void Theme::saveSeeThroughSidebar(bool on)
+{
+    QSettings(settingsFile(), QSettings::IniFormat).setValue(QStringLiteral("appearance/seeThroughSidebar"), on);
+}
+#endif
+
 QString Theme::styleSheetTemplate()
 {
     QFile qss(QStringLiteral(":/skin/top-player.qss"));

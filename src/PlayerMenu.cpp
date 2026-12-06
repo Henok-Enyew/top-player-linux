@@ -12,6 +12,7 @@
 #include "Theme.h"
 #include "YtDlpOptions.h"
 
+#include <QGuiApplication>
 #include <QActionGroup>
 #include <QFileDialog>
 
@@ -527,6 +528,20 @@ void PlayerMenu::buildAppearanceMenu()
     for (const Theme::Style &style : Theme::styles())
         styles.append({style.id, style.name});
     addPart(tr("Style"), "StyleMenu", styles, &Theme::Appearance::style, nullptr);
+#ifdef Q_OS_MACOS
+    if (QGuiApplication::platformName() == QLatin1String("cocoa")) {
+        QAction *seeThrough = look->addAction(tr("Translucent Sidebar"));
+        seeThrough->setCheckable(true);
+        seeThrough->setChecked(Theme::savedSeeThroughSidebar());
+        connect(look, &QMenu::aboutToShow, seeThrough, [seeThrough] { seeThrough->setChecked(Theme::savedSeeThroughSidebar()); });
+        connect(seeThrough, &QAction::triggered, this, [this](bool on) {
+            // A window that was made solid stays so until the player is opened again.
+            const bool shows = m_window->setSeeThroughSidebar(on);
+            Q_EMIT osdRequested(tr("Translucent Sidebar"),
+                                !on ? tr("Off") : shows ? tr("On") : tr("On, from the next time Top Player opens"));
+        });
+    }
+#endif
     look->addSeparator();
     m_appearanceSettingsAction = addItem(look, tr("Appearance Settings..."), [this] { m_window->openAppearanceDialog(); },
                                          QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T));

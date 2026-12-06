@@ -46,12 +46,14 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLinearGradient>
 #include <QOpenGLWidget>
 #include <QPainter>
 #include <QSurfaceFormat>
 #include <QTemporaryDir>
 #include <QTimer>
 
+#include <algorithm>
 #include <functional>
 
 #include <clocale>
@@ -108,7 +110,10 @@ int main(int argc, char *argv[])
     QCommandLineOption minimize(QStringLiteral("minimize"), QStringLiteral("Minimize the window while it plays."));
     QCommandLineOption size(QStringLiteral("size"), QStringLiteral("The window's size, as WIDTHxHEIGHT (default 960x540)."),
                             QStringLiteral("size"));
-    parser.addOptions({seconds, shot, mini, fullScreen, onTop, hold, reveal, share, appearance, drawer, extras, size, minimize});
+    QCommandLineOption seeThrough(QStringLiteral("see-through"),
+                                  QStringLiteral("macOS: with the translucent sidebar turned on (open it with --drawer)."));
+    parser.addOptions({seconds, shot, mini, fullScreen, onTop, hold, reveal, share, appearance, drawer, extras, size, minimize,
+                       seeThrough});
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("The file or URL to play."));
     parser.process(app);
     const bool idle = parser.positionalArguments().isEmpty();
@@ -124,6 +129,11 @@ int main(int argc, char *argv[])
         Theme::setAppearance(look);
     }
 
+#ifdef Q_OS_MACOS
+    // As if it had been turned on the last time the player ran.
+    if (parser.isSet(seeThrough))
+        Theme::saveSeeThroughSidebar(true);
+#endif
     MainWindow window;
     const QStringList wanted = parser.value(size).split(QLatin1Char('x'));
     window.resize(wanted.size() == 2 ? QSize(wanted[0].toInt(), wanted[1].toInt()) : QSize(960, 540));
@@ -359,6 +369,83 @@ int main(int argc, char *argv[])
             }
             if (!frame.isNull())
                 frame.save(parser.value(shot) + QStringLiteral(".frame.png"));
+#endif
+#ifdef Q_OS_MACOS
+            if (auto *list = window.findChild<PlaylistDrawer *>(); list && parser.isSet(seeThrough)) {
+                // How see-through Qt's picture of the window is, under the
+                // drawer and everywhere else (255 is solid), and the same
+                // picture over a stand-in for the system's blur: the real
+                // one is only on the screen.
+                const QImage image = picture.toImage().convertToFormat(QImage::Format_ARGB32);
+                const qreal scale = image.devicePixelRatio();
+                const QRect drawerRect(list->mapTo(&window, QPoint(0, 0)) * scale, list->size() * scale);
+                int drawerMin = 255, drawerMax = 0, restMin = 255;
+                qint64 drawerSolid = 0, drawerAll = 0;
+                for (int y = 0; y < image.height(); ++y) {
+                    const QRgb *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+                    for (int x = 0; x < image.width(); ++x) {
+                        const int alpha = qAlpha(line[x]);
+                        if (list->isVisible() && drawerRect.contains(x, y)) {
+                            drawerMin = std::min(drawerMin, alpha);
+                            drawerMax = std::max(drawerMax, alpha);
+                            drawerSolid += alpha == 255;
+                            ++drawerAll;
+                        } else {
+                            restMin = std::min(restMin, alpha);
+                        }
+                    }
+                }
+                report.insert(QStringLiteral("see-through"),
+                              QJsonObject{
+                                  {QStringLiteral("window-made-translucent"), window.testAttribute(Qt::WA_TranslucentBackground)},
+                                  {QStringLiteral("drawer-see-through"), list->isSeeThrough()},
+                                  {QStringLiteral("drawer"), QStringLiteral("%1,%2 %3x%4")
+                                                                 .arg(list->mapTo(&window, QPoint(0, 0)).x())
+                                                                 .arg(list->mapTo(&window, QPoint(0, 0)).y())
+                                                                 .arg(list->width())
+                                                                 .arg(list->height())},
+                                  {QStringLiteral("drawer-alpha-least"), drawerMin},
+                                  {QStringLiteral("drawer-alpha-most"), drawerMax},
+                                  {QStringLiteral("drawer-solid-share"), drawerAll ? double(drawerSolid) / double(drawerAll) : 0.0},
+                                  {QStringLiteral("elsewhere-alpha-least"), restMin},
+                              });
+                QImage staged(image.size(), QImage::Format_ARGB32_Premultiplied);
+                staged.setDevicePixelRatio(scale);
+                QPainter stage(&staged);
+                QLinearGradient desktop(0, 0, window.width(), window.height());
+                desktop.setColorAt(0.0, QColor(0xF2, 0xB7, 0x5B));
+                desktop.setColorAt(0.5, QColor(0xD9, 0x5F, 0x8C));
+                desktop.setColorAt(1.0, QColor(0x4E, 0x7B, 0xE0));
+                stage.fillRect(window.rect(), desktop);
+                // (About what the dark sidebar material leaves of it.)
+                stage.fillRect(window.rect(), QColor(0x1E, 0x1E, 0x1E, 0xB8));
+                stage.drawPixmap(0, 0, picture);
+                stage.end();
+                staged.save(parser.value(shot) + QStringLiteral(".staged.png"));
+                // Turned off and on again from the menu, in this window.
+                const auto backdrop = [&window] {
+                    return MacWindow::describe(window.windowHandle()).value(QStringLiteral("backdrop")).toString();
+                };
+                const QString shown = backdrop();
+                QJsonObject live;
+                live.insert(QStringLiteral("off-at-once"), window.setSeeThroughSidebar(false));
+                live.insert(QStringLiteral("off-drawer-solid"), !list->isSeeThrough());
+                live.insert(QStringLiteral("off-backdrop-gone"), backdrop().isEmpty());
+                live.insert(QStringLiteral("off-kept"), !Theme::savedSeeThroughSidebar());
+                live.insert(QStringLiteral("on-at-once"), window.setSeeThroughSidebar(true));
+                live.insert(QStringLiteral("on-drawer-see-through"), list->isSeeThrough());
+                live.insert(QStringLiteral("on-backdrop-back"), backdrop() == shown);
+                report.insert(QStringLiteral("see-through-switch"), live);
+            } else if (!parser.isSet(seeThrough)) {
+                // A window made solid is left alone: the switch is only kept.
+                QJsonObject later;
+                later.insert(QStringLiteral("on-at-once"), window.setSeeThroughSidebar(true));
+                later.insert(QStringLiteral("on-kept"), Theme::savedSeeThroughSidebar());
+                later.insert(QStringLiteral("window-still-solid"),
+                             MacWindow::describe(window.windowHandle()).value(QStringLiteral("opaque")).toBool());
+                Theme::saveSeeThroughSidebar(false);
+                report.insert(QStringLiteral("see-through-switch"), later);
+            }
 #endif
             report.insert(QStringLiteral("shot-saved"), picture.save(parser.value(shot)));
         }

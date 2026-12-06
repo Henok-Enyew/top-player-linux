@@ -103,6 +103,12 @@ public:
 #ifdef Q_OS_MACOS
     // What the green button does without the Option key held.
     void toggleZoom();
+    // The playlist drawer see-through, over the system's blur of what is
+    // behind the window: kept in the settings, and shown at once if the
+    // window can (true). It can if the setting was on as it was made;
+    // otherwise it shows the next time the player opens (false), and the
+    // window is left as it is.
+    bool setSeeThroughSidebar(bool on);
 #endif
     // Leaves fullscreen for the maximized or normal geometry the window had before.
     void exitFullScreen();
@@ -197,6 +203,8 @@ private:
     // traffic lights hidden in the mini player, the title bar as tall as the
     // system's and clear of the buttons.
     void applyMacChrome();
+    // Keeps the system's blur under the drawer, wherever it is.
+    void placeSidebarBackdrop();
 #endif
     // Takes the control bar out of the layout to float over the video, or puts it back.
     void setControlsOverlaid(bool overlaid);

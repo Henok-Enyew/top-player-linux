@@ -5,6 +5,7 @@
 #include <QString>
 #include <QVariantMap>
 
+class QRect;
 class QWindow;
 
 // The macOS window around the player. There the window keeps the system's
@@ -42,6 +43,11 @@ bool setOnAllSpaces(QWindow *window, bool on);
 void titleBarDoubleClicked(QWindow *window);
 // The Window menu's Zoom: to the size that fits the content, and back.
 void zoom(QWindow *window);
+// Puts the system's sidebar material, what is behind the window seen
+// blurred, under `area` of the window's content (in its coordinates); an
+// empty `area` takes it away. It shows only where the content is painted
+// see-through, which takes a window made with Qt::WA_TranslucentBackground.
+void setBackdrop(QWindow *window, const QRect &area);
 
 // For the tests and tests/playcheck: the window as the system knows it.
 // "titled", "fullSizeContent", "titleHidden", "titleBarTransparent",

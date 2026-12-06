@@ -2,7 +2,9 @@
 
 #include <QByteArray>
 #include <QGuiApplication>
+#include <QRect>
 #include <QRectF>
+#include <QVariant>
 #include <QWindow>
 
 #import <AppKit/AppKit.h>
@@ -38,6 +40,18 @@ QRectF trafficLightsRect(NSWindow *native)
     if (NSIsEmptyRect(all))
         return {};
     return QRectF(NSMinX(all), NSHeight(native.frame) - NSMaxY(all), NSWidth(all), NSHeight(all));
+}
+
+NSString *const kBackdrop = @"TopPlayerBackdrop";
+
+// The view setBackdrop() put under the content, if there is one.
+NSVisualEffectView *backdropOf(NSWindow *native)
+{
+    for (NSView *view in native.contentView.superview.subviews) {
+        if ([view isKindOfClass:NSVisualEffectView.class] && [view.identifier isEqualToString:kBackdrop])
+            return static_cast<NSVisualEffectView *>(view);
+    }
+    return nil;
 }
 
 } // namespace
@@ -125,6 +139,41 @@ void zoom(QWindow *window)
     [nativeWindow(window) performZoom:nil];
 }
 
+void setBackdrop(QWindow *window, const QRect &area)
+{
+    NSWindow *native = nativeWindow(window);
+    NSView *content = native.contentView;
+    if (!content.superview)
+        return;
+    NSVisualEffectView *backdrop = backdropOf(native);
+    if (area.isEmpty()) {
+        backdrop.hidden = YES;
+        return;
+    }
+    if (!backdrop) {
+        backdrop = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
+        backdrop.identifier = kBackdrop;
+        backdrop.material = NSVisualEffectMaterialSidebar;
+        backdrop.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+        // As the system's sidebars: plain while another app is in front.
+        backdrop.state = NSVisualEffectStateFollowsWindowActiveState;
+        [content.superview addSubview:backdrop positioned:NSWindowBelow relativeTo:content];
+    }
+    // (Qt's view counts down from the top, the frame around it up from the bottom.)
+    backdrop.frame = [content convertRect:NSMakeRect(area.x(), area.y(), area.width(), area.height()) toView:content.superview];
+    backdrop.hidden = NO;
+}
+
+// Where the backdrop shows, in the content's coordinates ("x,y WxH"); nothing if nowhere.
+static QVariant backdropRect(NSWindow *native)
+{
+    NSVisualEffectView *backdrop = backdropOf(native);
+    if (!backdrop || backdrop.hidden)
+        return {};
+    const NSRect at = [native.contentView convertRect:backdrop.frame fromView:backdrop.superview];
+    return QStringLiteral("%1,%2 %3x%4").arg(NSMinX(at)).arg(NSMinY(at)).arg(NSWidth(at)).arg(NSHeight(at));
+}
+
 QVariantMap describe(QWindow *window)
 {
     NSWindow *native = nativeWindow(window);
@@ -141,6 +190,8 @@ QVariantMap describe(QWindow *window)
         {QStringLiteral("trafficLights"), lights.isEmpty() ? QVariant() : QVariant(lights)},
         {QStringLiteral("level"), static_cast<int>(native.level)},
         {QStringLiteral("onAllSpaces"), bool(native.collectionBehavior & NSWindowCollectionBehaviorCanJoinAllSpaces)},
+        {QStringLiteral("opaque"), bool(native.opaque)},
+        {QStringLiteral("backdrop"), backdropRect(native)},
     };
 }
 

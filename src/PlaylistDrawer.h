@@ -103,6 +103,13 @@ public:
 
     bool isExpanded() const { return m_expanded; }
     void setExpanded(bool expanded, bool animate = true);
+#ifdef Q_OS_MACOS
+    // macOS: paints the drawer see-through, for the system's blur of what
+    // is behind the window (MacWindow::setBackdrop) to show under it. Only
+    // in a window made with Qt::WA_TranslucentBackground.
+    void setSeeThrough(bool on);
+    bool isSeeThrough() const { return m_seeThrough; }
+#endif
 
     int drawerWidth() const { return width(); }
     void setDrawerWidth(int width);
@@ -155,6 +162,9 @@ Q_SIGNALS:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+#ifdef Q_OS_MACOS
+    void paintEvent(QPaintEvent *event) override;
+#endif
 
 private:
     void buildMenus();
@@ -195,6 +205,9 @@ private:
     QPropertyAnimation *m_animation;
     int m_preferredWidth;
     bool m_expanded = false;
+#ifdef Q_OS_MACOS
+    bool m_seeThrough = false;
+#endif
     bool m_wide = false;
     // mpv's id of the entry last scrolled into view.
     QVariant m_revealedId;
