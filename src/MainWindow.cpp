@@ -988,8 +988,15 @@ bool MainWindow::resizeToVideo(const QSize &videoSize, qreal scale)
     if (!screen || videoSize.isEmpty())
         return false;
 
+#ifdef Q_OS_MACOS
+    // On the Mac a video opens at one point for each of its pixels, as in
+    // QuickTime Player. Device pixels would open it at a quarter of that
+    // size on a Retina screen: too small to watch.
+    const qreal dpr = 1.0;
+#else
     // Video pixels map 1:1 to device pixels at 100%.
     const qreal dpr = devicePixelRatioF();
+#endif
     QSizeF target(videoSize.width() * scale / dpr, videoSize.height() * scale / dpr);
     const QRect available = screen->availableGeometry();
     // The title bar, control bar and playlist drawer surround the video.
