@@ -153,6 +153,12 @@ Homebrew, and it is inside the project folder only:
 `scripts/package-mac.sh` copies the unpacked folder into the app. To remove
 it, delete `build/helpers`.
 
+YouTube changes often, and a yt-dlp that has grown old stops finding or
+playing its videos. The app's copy does not update itself. To renew it, put
+a newer `yt-dlp_macos.zip` from yt-dlp's releases page in `build/helpers`,
+unpack it over `build/helpers/yt-dlp_macos`, and run
+`scripts/package-mac.sh` again.
+
 The release's single-file build (`yt-dlp_macos`, 37.5 MB) was downloaded
 first, on 2026-12-06. It unpacks itself every time it starts, which took 21
 seconds a start here, so it was deleted and replaced by the unpacked build
