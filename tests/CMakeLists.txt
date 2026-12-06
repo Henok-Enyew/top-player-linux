@@ -68,3 +68,8 @@ add_test(NAME tst_share COMMAND tst_share)
 # (see playcheck.cpp). For checking a port by numbers.
 add_executable(playcheck playcheck.cpp)
 target_link_libraries(playcheck PRIVATE top-player-core)
+
+# Not a test either: tries the online features against the real services
+# (see netcheck.cpp). It needs the network.
+add_executable(netcheck netcheck.cpp)
+target_link_libraries(netcheck PRIVATE top-player-core Qt6::Network)

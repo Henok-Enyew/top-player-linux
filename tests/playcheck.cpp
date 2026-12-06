@@ -28,6 +28,8 @@
 #include "AppearanceDialog.h"
 #include "AudioControlDialog.h"
 #include "FileShare.h"
+#include "LyricsController.h"
+#include "LyricsView.h"
 #ifdef Q_OS_MACOS
 #include "MacDesktop.h"
 #include "MacNowPlaying.h"
@@ -46,6 +48,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QFileInfo>
+#include <QSlider>
 #include <QLinearGradient>
 #include <QOpenGLWidget>
 #include <QPainter>
@@ -112,8 +116,14 @@ int main(int argc, char *argv[])
                             QStringLiteral("size"));
     QCommandLineOption seeThrough(QStringLiteral("see-through"),
                                   QStringLiteral("macOS: with the translucent sidebar turned on (open it with --drawer)."));
+    QCommandLineOption mute(QStringLiteral("mute"), QStringLiteral("Play without sound (for streams, which are not silent)."));
+    QCommandLineOption props(QStringLiteral("props"), QStringLiteral("Also report these mpv properties, comma-separated."),
+                             QStringLiteral("names"));
+    QCommandLineOption equalizer(QStringLiteral("eq"), QStringLiteral("Turn the bass up in the Audio Control dialog while it plays."));
+    QCommandLineOption lyricsFile(QStringLiteral("lyrics"), QStringLiteral("Load this lyrics file for what plays, and show it."),
+                                  QStringLiteral("file"));
     parser.addOptions({seconds, shot, mini, fullScreen, onTop, hold, reveal, share, appearance, drawer, extras, size, minimize,
-                       seeThrough});
+                       seeThrough, mute, props, equalizer, lyricsFile});
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("The file or URL to play."));
     parser.process(app);
     const bool idle = parser.positionalArguments().isEmpty();
@@ -139,6 +149,10 @@ int main(int argc, char *argv[])
     window.resize(wanted.size() == 2 ? QSize(wanted[0].toInt(), wanted[1].toInt()) : QSize(960, 540));
     window.show();
     window.startSession(false);
+    if (parser.isSet(mute)) {
+        if (auto *player = window.findChild<MpvWidget *>())
+            player->setMpvProperty(QStringLiteral("mute"), QStringLiteral("yes"));
+    }
     if (!idle)
         window.openFiles(parser.positionalArguments());
     if (parser.isSet(drawer)) {
@@ -291,6 +305,54 @@ int main(int argc, char *argv[])
             report.insert(QStringLiteral("now-playing"), told);
         }
         report.insert(QStringLiteral("pid"), QCoreApplication::applicationPid());
+        if (parser.isSet(props)) {
+            QJsonObject asked;
+            const QStringList names = parser.value(props).split(QLatin1Char(','), Qt::SkipEmptyParts);
+            for (const QString &name : names)
+                asked.insert(name, QJsonValue::fromVariant(mpv->mpvProperty(name)));
+            report.insert(QStringLiteral("props"), asked);
+        }
+        const auto within = [](int ms, const std::function<bool()> &done) {
+            QElapsedTimer waited;
+            waited.start();
+            while (waited.elapsed() < ms && !done())
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            return done();
+        };
+        if (parser.isSet(equalizer)) {
+            // As tst_equalizer's bassBoostDuringVideo, on the real window:
+            // the bass slider changes the playing file's filters at once,
+            // and it goes on playing.
+            QJsonObject eq;
+            window.openAudioControlDialog();
+            QWidget *dialog = window.audioControlDialog();
+            auto *bass = dialog ? dialog->findChild<QSlider *>(QStringLiteral("AudioBass")) : nullptr;
+            eq.insert(QStringLiteral("dialog-opened"), dialog != nullptr && bass != nullptr);
+            if (bass) {
+                const auto filters = [mpv] { return QJsonDocument::fromVariant(mpv->mpvProperty(QStringLiteral("af"))).toJson(QJsonDocument::Compact); };
+                bass->setValue(12);
+                eq.insert(QStringLiteral("bass-filter-on"), within(2000, [&] { return filters().contains("bass=g=12"); }));
+                const double before = mpv->mpvProperty(QStringLiteral("time-pos")).toDouble();
+                eq.insert(QStringLiteral("keeps-playing"),
+                          within(3000, [&] { return mpv->mpvProperty(QStringLiteral("time-pos")).toDouble() > before + 0.5; }));
+                bass->setValue(0);
+                eq.insert(QStringLiteral("bass-filter-off"), within(2000, [&] { return !filters().contains("bass=g="); }));
+            }
+            if (dialog)
+                dialog->close();
+            report.insert(QStringLiteral("equalizer"), eq);
+        }
+        if (parser.isSet(lyricsFile)) {
+            QJsonObject words;
+            if (auto *lyrics = window.findChild<LyricsController *>()) {
+                words.insert(QStringLiteral("loaded"), lyrics->loadFile(parser.value(lyricsFile)));
+                lyrics->setShown(true);
+                words.insert(QStringLiteral("shown"), within(1500, [lyrics] { return lyrics->isShown(); }));
+                words.insert(QStringLiteral("file"), QFileInfo(lyrics->lyricsPath()).fileName());
+                words.insert(QStringLiteral("view-visible"), lyrics->view() && lyrics->view()->isVisible());
+            }
+            report.insert(QStringLiteral("lyrics"), words);
+        }
         if (parser.isSet(reveal)) {
             report.insert(QStringLiteral("front-app-before-reveal"), MacDesktop::frontmostApp());
             report.insert(QStringLiteral("reveal-action"), FileShare::showInFileManagerText());
