@@ -13,10 +13,10 @@
 #
 #   scripts/package-mac.sh
 #
-# yt-dlp is taken from build/helpers/yt-dlp, its own standalone build (see
-# MAC-DEPS.md): Homebrew's is a Python program that cannot be moved into an
-# app. Without that file the app has no yt-dlp of its own, and uses
-# Homebrew's for as long as it is installed.
+# yt-dlp is taken from build/helpers/yt-dlp_macos, its own standalone build,
+# unpacked (see MAC-DEPS.md for where it came from): Homebrew's is a Python
+# program that cannot be moved into an app. Without that folder the app has
+# no yt-dlp of its own, and uses Homebrew's for as long as it is installed.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -56,12 +56,15 @@ echo "Copying Qt, libmpv and what they load into the app..."
 printf '[Paths]\nPlugins = PlugIns\n' > "$app/Contents/Resources/qt.conf"
 
 # After macdeployqt, which must not touch it: yt-dlp's standalone build
-# unpacks itself when run, and brings everything it needs.
-if [ -x "$root/build/helpers/yt-dlp" ]; then
-    cp "$root/build/helpers/yt-dlp" "$helpers/yt-dlp"
-    chmod 755 "$helpers/yt-dlp"
+# brings everything it needs, signed as it came. Its folder holds more than
+# programs, so it goes with the app's resources; the tools folder gets a
+# link to the program in it.
+ytdlp=$root/build/helpers/yt-dlp_macos
+if [ -x "$ytdlp/yt-dlp_macos" ]; then
+    ditto "$ytdlp" "$app/Contents/Resources/yt-dlp"
+    ln -s ../Resources/yt-dlp/yt-dlp_macos "$helpers/yt-dlp"
 else
-    echo "package-mac.sh: no build/helpers/yt-dlp: the app will use Homebrew's yt-dlp while it is installed" >&2
+    echo "package-mac.sh: no build/helpers/yt-dlp_macos: the app will use Homebrew's yt-dlp while it is installed" >&2
 fi
 
 # Nothing in the app may still load from Homebrew (or anywhere else that is
@@ -69,7 +72,7 @@ fi
 # gets its ad hoc signature again: changing where a library loads from
 # breaks the one it had, and macOS would not run it.
 outside=$(mktemp)
-find "$app/Contents" -type f ! -name yt-dlp | while IFS= read -r file; do
+find "$app/Contents" -type f ! -path "$app/Contents/Resources/yt-dlp/*" | while IFS= read -r file; do
     case $(file -b "$file") in
     *Mach-O*)
         otool -L "$file" 2>/dev/null | tail -n +2 | awk '{print $1}' \
@@ -88,6 +91,13 @@ if [ -s "$outside" ]; then
     exit 1
 fi
 rm -f "$outside"
+
+# macOS looks a new program over the first time it runs, which takes yt-dlp's
+# many files about twenty seconds: here, not at the first search in the app.
+if [ -x "$helpers/yt-dlp" ]; then
+    echo "Running the app's yt-dlp once (macOS checks it the first time)..."
+    (cd "${TMPDIR:-/tmp}" && "$helpers/yt-dlp" --version > /dev/null 2>&1) || echo "package-mac.sh: the app's yt-dlp did not run" >&2
+fi
 
 echo
 echo "Made: $app ($(du -sh "$app" | cut -f1))"

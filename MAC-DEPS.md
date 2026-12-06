@@ -16,6 +16,7 @@ run only.
 | Installed for Top Player | 79 | 290 MB | about 1.0 GB |
 | Already installed, reused as they were | 7 | 0 | – |
 | Already installed, unrelated | 13 + 1 cask | 0 | – |
+| Not from Homebrew: yt-dlp's standalone build, in `build/helpers` | – | 54 MB | 176 MB |
 
 Nothing that was already installed was upgraded, downgraded, relinked or
 removed: the list of installed formulae and their versions was compared before
@@ -134,11 +135,44 @@ always does, any superseded old version of a formula that has been upgraded
 since. It does not touch the current install of anything; a package needed
 again is downloaded again.
 
+## Downloaded outside Homebrew: yt-dlp for the app
+
+Homebrew's `yt-dlp` is a Python program that lives in Homebrew's own Python.
+It cannot be moved into an app, so the self-contained app carries yt-dlp's
+own standalone build instead. It is the one thing that did not come from
+Homebrew, and it is inside the project folder only:
+
+| | |
+|---|---|
+| What | `yt-dlp_macos.zip`, release 2026.11.23 (the version Homebrew installed) |
+| From | `https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos.zip` |
+| Size | 54,175,412 bytes; 124 MB unpacked |
+| SHA-256 | `43fc87fc581f64b48c366ce20b9cacb9c2949cc1ac4b9eca56fe25ac52dbb63b`, as in the release's `SHA2-256SUMS` |
+| Where | `build/helpers/yt-dlp_macos.zip`, unpacked into `build/helpers/yt-dlp_macos/` |
+
+`scripts/package-mac.sh` copies the unpacked folder into the app. To remove
+it, delete `build/helpers`.
+
+The release's single-file build (`yt-dlp_macos`, 37.5 MB) was downloaded
+first, on 2026-12-06. It unpacks itself every time it starts, which took 21
+seconds a start here, so it was deleted and replaced by the unpacked build
+above, which starts in 0.2 seconds.
+
 ## What else is on the Mac because of this
 
 - **The project folder.** All build output is in `build/` (ignored by git):
-  the build tree in `build/mac`, test clips, logs and the settings of test
-  runs. Delete the folder and it is gone.
+  the build tree in `build/mac`, test clips, logs, the settings of test
+  runs, and yt-dlp's standalone build in `build/helpers`. The packaged app
+  is in `dist/` (also ignored by git). Delete the folders and they are gone.
+- **The app is known to macOS** once it has been opened: it is offered
+  under Open With for video and audio files. It takes no file type over.
+  macOS forgets it some time after `dist/Top Player.app` is deleted.
+- **One test song in the Music library.** On 2026-12-06 a test command
+  opened a silent 20-second test file in Music by mistake, and Music copied
+  it into its library: "Test Song" by "Test Artist", album "Test Album"
+  (`~/Music/Music/Media.localized/Music/Test Artist/Test Album/Test Song.mp3`).
+  To remove it: in Music, search for "Test Song", right-click it, Delete
+  from Library, Move to Trash.
 - **Homebrew's cache**, as above.
 - Nothing in `~/Library/Application Support`, `~/Library/Preferences` or
   `~/Library/Caches` yet: every run so far used settings inside `build/`.
@@ -151,8 +185,27 @@ again is downloaded again.
 ```sh
 scripts/build-mac.sh            # configure and build into build/mac
 scripts/build-mac.sh --tests    # also the integration tests and tests/playcheck
-build/mac/top-player [file]
+open "build/mac/Top Player.app"
 ```
+
+The app in `build/mac` loads Qt, libmpv and FFmpeg from Homebrew. For one
+that carries them itself:
+
+```sh
+scripts/package-mac.sh          # makes dist/Top Player.app
+```
+
+That app holds its own copies of Qt, libmpv, FFmpeg, `ffmpeg`, `ffprobe`,
+`deno` (yt-dlp's JavaScript runtime) and yt-dlp, and loads nothing from
+Homebrew: it keeps working after the 79 formulae above are removed. (They
+are needed again to build or package.) It is not signed with a certificate
+or notarized. If macOS ever refuses to open it:
+
+```sh
+xattr -dr com.apple.quarantine "dist/Top Player.app"
+```
+
+or right-click the app in Finder and choose Open.
 
 ## How the install was run
 
