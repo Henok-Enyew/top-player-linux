@@ -7,7 +7,9 @@
 class MpvWidget;
 class QTimer;
 
-// On macOS, what MprisService is on Linux. It tells the system what is
+// On macOS, what MprisService is on Linux, and a little more: while a video
+// plays the screen stays on, and while anything plays the Mac does not go to
+// sleep by itself. It tells the system what is
 // playing (MPNowPlayingInfoCenter: Control Center, the menu bar's Now
 // Playing, the lock screen) and takes the system's commands
 // (MPRemoteCommandCenter: the keyboard's media keys, headphone buttons, and
@@ -33,7 +35,9 @@ public:
     // What the system was last told, for tests and tests/playcheck: "state"
     // ("playing", "paused" or "stopped") and, unless stopped, "title",
     // "artist", "album", "duration", "position", "rate", "video", "artwork",
-    // "canGoNext", "canGoPrevious" and "canSeek".
+    // "canGoNext", "canGoPrevious" and "canSeek". Always "awake": what the
+    // Mac is kept from while this plays ("video": the screen stays on;
+    // "audio": it does not go to sleep by itself; "no").
     QVariantMap published() const { return m_published; }
 
 private:

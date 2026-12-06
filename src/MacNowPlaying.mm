@@ -35,6 +35,32 @@ id handle(MPRemoteCommand *command, QPointer<MacNowPlaying> player, MacNowPlayin
     }];
 }
 
+// What the Mac is asked to hold off while something plays. A video keeps
+// the screen on. Anything playing keeps the Mac from going to sleep by
+// itself, and the player out of App Nap (in the background its timers would
+// be held back: the lyrics, the position it saves).
+enum class Awake { No, ForAudio, ForVideo };
+
+void stayAwake(Awake wanted)
+{
+    static Awake held = Awake::No;
+    static id<NSObject> activity = nil;
+    if (wanted == held)
+        return;
+    if (activity) {
+        [NSProcessInfo.processInfo endActivity:activity];
+        activity = nil;
+    }
+    held = wanted;
+    if (wanted == Awake::No)
+        return;
+    NSActivityOptions options = NSActivityUserInitiated;
+    if (wanted == Awake::ForVideo)
+        options |= NSActivityIdleDisplaySleepDisabled;
+    activity = [NSProcessInfo.processInfo beginActivityWithOptions:options
+                                                            reason:wanted == Awake::ForVideo ? @"Playing a video" : @"Playing audio"];
+}
+
 // Control Center's scrubber.
 id handleScrubbing(MPRemoteCommand *command, QPointer<MacNowPlaying> player)
 {
@@ -103,6 +129,7 @@ MacNowPlaying::~MacNowPlaying()
         [static_cast<MPRemoteCommand *>(pair[0]) removeTarget:pair[1]];
     MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = nil;
     MPNowPlayingInfoCenter.defaultCenter.playbackState = MPNowPlayingPlaybackStateStopped;
+    stayAwake(Awake::No);
     delete m_native;
 }
 
@@ -194,7 +221,10 @@ void MacNowPlaying::publish()
     if (m_mpv->isIdle()) {
         center.nowPlayingInfo = nil;
         center.playbackState = MPNowPlayingPlaybackStateStopped;
-        m_published = {{QStringLiteral("state"), QStringLiteral("stopped")}, {QStringLiteral("canGoNext"), next}};
+        stayAwake(Awake::No);
+        m_published = {{QStringLiteral("state"), QStringLiteral("stopped")},
+                       {QStringLiteral("canGoNext"), next},
+                       {QStringLiteral("awake"), QStringLiteral("no")}};
         return;
     }
 
@@ -233,6 +263,8 @@ void MacNowPlaying::publish()
         info[MPMediaItemPropertyArtwork] = m_native->artwork;
     center.nowPlayingInfo = info;
     center.playbackState = paused ? MPNowPlayingPlaybackStatePaused : MPNowPlayingPlaybackStatePlaying;
+    const Awake awake = paused ? Awake::No : video ? Awake::ForVideo : Awake::ForAudio;
+    stayAwake(awake);
 
     m_published = {
         {QStringLiteral("state"), paused ? QStringLiteral("paused") : QStringLiteral("playing")},
@@ -247,5 +279,7 @@ void MacNowPlaying::publish()
         {QStringLiteral("canGoNext"), next},
         {QStringLiteral("canGoPrevious"), next},
         {QStringLiteral("canSeek"), seekable},
+        {QStringLiteral("awake"),
+         awake == Awake::ForVideo ? QStringLiteral("video") : awake == Awake::ForAudio ? QStringLiteral("audio") : QStringLiteral("no")},
     };
 }
