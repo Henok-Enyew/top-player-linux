@@ -12,7 +12,6 @@
 
 #include <QFileInfo>
 #include <QFileOpenEvent>
-#include <QTimer>
 #endif
 #include <QNetworkProxyFactory>
 #include <QSurfaceFormat>
@@ -39,23 +38,20 @@ bool hasArgument(int argc, char *argv[], const char *name)
 // Files opened from Finder (a double click, Open With, a drop on the Dock
 // icon) do not come on the command line: macOS hands them to the running
 // app, one event for each. Those of one go are opened together, like files
-// named on a command line.
+// named on a command line. The ones the app was started for can come before
+// there is a window: they wait for it.
 class FinderFiles : public QObject
 {
 public:
-    explicit FinderFiles(MainWindow *window)
-        : QObject(window)
-        , m_window(window)
+    explicit FinderFiles(QObject *parent)
+        : QObject(parent)
     {
-        m_together.setSingleShot(true);
-        m_together.setInterval(120);
-        QObject::connect(&m_together, &QTimer::timeout, this, [this] {
-            const QStringList files = m_files;
-            m_files.clear();
-            m_window->openFiles(files);
-            m_window->raise();
-            m_window->activateWindow();
-        });
+    }
+
+    void setWindow(MainWindow *window)
+    {
+        m_window = window;
+        openSoon();
     }
 
 protected:
@@ -63,19 +59,42 @@ protected:
     {
         if (event->type() != QEvent::FileOpen)
             return QObject::eventFilter(object, event);
-        const auto *open = static_cast<QFileOpenEvent *>(event);
-        const QString file = open->file().isEmpty() ? open->url().toString() : open->file();
+        const auto *opened = static_cast<QFileOpenEvent *>(event);
+        const QString file = opened->file().isEmpty() ? opened->url().toString() : opened->file();
         if (!file.isEmpty()) {
             m_files.append(file);
-            m_together.start();
+            openSoon();
         }
         return true;
     }
 
 private:
-    MainWindow *m_window;
+    // Once the events that are waiting have been seen: those of one go
+    // come together. (Not after a moment's wait: macOS holds back the timers
+    // of an app in the background, which is where the player is when a file
+    // is opened for it from Finder.)
+    void openSoon()
+    {
+        if (m_window && !m_files.isEmpty())
+            QMetaObject::invokeMethod(this, &FinderFiles::open, Qt::QueuedConnection);
+    }
+
+    void open()
+    {
+        if (!m_window || m_files.isEmpty())
+            return;
+        const QStringList files = m_files;
+        m_files.clear();
+        m_window->openFiles(files);
+        // macOS brings the app forward itself; a window that sits in the
+        // Dock comes back out.
+        if (m_window->isMinimized())
+            m_window->showNormal();
+        m_window->raise();
+    }
+
+    MainWindow *m_window = nullptr;
     QStringList m_files;
-    QTimer m_together;
 };
 #endif
 
@@ -100,6 +119,8 @@ int main(int argc, char *argv[])
     QApplication::setApplicationDisplayName(QStringLiteral("Top Player"));
     QApplication::setApplicationVersion(QStringLiteral(APP_VERSION));
 #ifdef Q_OS_MACOS
+    auto *finderFiles = new FinderFiles(&app);
+    app.installEventFilter(finderFiles);
     HostTools::useBundledTools();
     // The app's own icon (TopPlayer.icns) is the one in the Dock; a program
     // run outside an app has none, and gets the built-in logo.
@@ -160,9 +181,6 @@ int main(int argc, char *argv[])
 
     MainWindow window;
     window.resize(960, 540);
-#ifdef Q_OS_MACOS
-    app.installEventFilter(new FinderFiles(&window));
-#endif
     window.show();
 
     // Files on the command line replace the queue from the last run.
@@ -175,6 +193,9 @@ int main(int argc, char *argv[])
         window.findChild<MpvWidget *>()->setMpvProperty(QStringLiteral("pause"), QStringLiteral("no"));
     if (parser.isSet(mini))
         window.setMiniPlayer(true);
+#ifdef Q_OS_MACOS
+    finderFiles->setWindow(&window);
+#endif
 
     return app.exec();
 }
