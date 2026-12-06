@@ -1,21 +1,28 @@
 #include "Theme.h"
 #include "PlaylistSession.h"
+#ifdef Q_OS_MACOS
+#include "MacDesktop.h"
+#endif
 
 #include <QApplication>
 #include <QFile>
 #include <QFontMetrics>
 #include <QHash>
+#include <QMenu>
 #include <QPainter>
 #include <QPalette>
 #include <QPointer>
 #include <QProxyStyle>
 #include <QRegularExpression>
+#include <QScreen>
 #include <QSettings>
 #include <QStyleFactory>
+#include <QStyleHints>
 #include <QToolButton>
 #include <QVariantAnimation>
 
 #include <cmath>
+#include <utility>
 
 namespace {
 
@@ -26,12 +33,21 @@ struct LiveColors {
 
 // Midnight with Gold in Tiling Minimal, the default appearance, as
 // Theme::colors() works it out (tst_theme checks they agree). Literals, so
-// the colors are right before anything runs.
+// the colors are right before anything runs. On macOS the default is
+// Midnight with Jade in the macOS style.
+#ifdef Q_OS_MACOS
+LiveColors g_live{
+    {0x3F, 0xC7, 0x9A}, {0x65, 0xD2, 0xAE}, {0x2C, 0x8B, 0x6C}, {0x2A, 0x9D, 0x7A}, {0x21, 0x3D, 0x3D}, {0x0B, 0x0C, 0x10},
+    {0x15, 0x16, 0x1E}, {0x1A, 0x1B, 0x26}, {0x23, 0x25, 0x36}, {0x23, 0x25, 0x36},
+    {0xDD, 0xE3, 0xFB}, {0xA9, 0xB1, 0xD6}, {0x64, 0x6B, 0x92},
+};
+#else
 LiveColors g_live{
     {0xF5, 0xB8, 0x3D}, {0xF7, 0xC6, 0x64}, {0xAC, 0x81, 0x2B}, {0xE0, 0x8A, 0x1E}, {0x46, 0x3A, 0x2B}, {0x0B, 0x0C, 0x10},
     {0x15, 0x16, 0x1E}, {0x1A, 0x1B, 0x26}, {0x23, 0x25, 0x36}, {0x2C, 0x2F, 0x45},
     {0xDD, 0xE3, 0xFB}, {0xA9, 0xB1, 0xD6}, {0x64, 0x6B, 0x92},
 };
+#endif
 
 Theme::Appearance g_appearance;
 bool g_applied = false;
@@ -82,20 +98,27 @@ const Theme::Scheme &schemeFor(const QString &id)
     return Theme::schemes().constFirst();
 }
 
+// An unknown id is taken for the default appearance's (the first of each
+// list, except on macOS, which starts with an accent and a style of its own).
 const Theme::AccentPalette &accentFor(const QString &id)
 {
-    for (const Theme::AccentPalette &accent : Theme::accents()) {
-        if (accent.id == id)
-            return accent;
+    const QList<Theme::AccentPalette> &list = Theme::accents();
+    for (const QString &wanted : {id, Theme::Appearance().accent}) {
+        for (const Theme::AccentPalette &accent : list) {
+            if (accent.id == wanted)
+                return accent;
+        }
     }
-    return Theme::accents().constFirst();
+    return list.constFirst();
 }
 
 const Theme::Style &styleFor(const QString &id)
 {
-    for (const Theme::Style &style : Theme::styles()) {
-        if (style.id == id)
-            return style;
+    for (const QString &wanted : {id, Theme::Appearance().style}) {
+        for (const Theme::Style &style : Theme::styles()) {
+            if (style.id == wanted)
+                return style;
+        }
     }
     return Theme::styles().constFirst();
 }
@@ -128,13 +151,28 @@ QString gradient(const QColor &from, const QColor &to, bool vertical = false)
         .arg(rgba(from), rgba(to));
 }
 
+QString withoutComments(QString qss)
+{
+    qss.remove(QRegularExpression(QStringLiteral("/\\*.*?\\*/"), QRegularExpression::DotMatchesEverythingOption));
+    return qss;
+}
+
 // The QSS template with its comments taken out, read once.
 const QString &strippedTemplate()
 {
+    static const QString text = withoutComments(Theme::styleSheetTemplate());
+    return text;
+}
+
+const QString kMacStyle = QStringLiteral("macos");
+const QString kSystemAccent = QStringLiteral("system");
+
+// What the "macOS" style lays over the template: the system's shapes.
+const QString &strippedMacOverlay()
+{
     static const QString text = [] {
-        QString qss = Theme::styleSheetTemplate();
-        qss.remove(QRegularExpression(QStringLiteral("/\\*.*?\\*/"), QRegularExpression::DotMatchesEverythingOption));
-        return qss;
+        QFile qss(QStringLiteral(":/skin/top-player-macos.qss"));
+        return qss.open(QIODevice::ReadOnly | QIODevice::Text) ? withoutComments(QString::fromUtf8(qss.readAll())) : QString();
     }();
     return text;
 }
@@ -242,9 +280,19 @@ QHash<QString, QString> tokens(const Theme::Appearance &appearance)
                                 .arg(Theme::hex(c.accentTint), Theme::hex(c.accent)));
     fill("focusRule", style.mono ? QStringLiteral("border: 2px solid %1; padding: 2px 4px;").arg(Theme::hex(c.accent))
                                  : QStringLiteral("border-color: %1;").arg(Theme::hex(c.accent)));
-    fill("headingFont", style.mono ? QStringLiteral("font-family: \"JetBrains Mono\", \"DejaVu Sans Mono\", "
-                                                    "\"Noto Sans Mono\", monospace;")
-                                   : QString());
+    fill("headingFont", style.mono ? Theme::monoFontRule() : QString());
+    fill("monoFont", Theme::monoFontRule());
+#ifdef Q_OS_MACOS
+    // The system font, with its digits set to one width (see ControlBar).
+    fill("timeFont", QString());
+#else
+    fill("timeFont", Theme::monoFontRule());
+#endif
+    // For the macOS style: lines as thin and faint as the system's, and the
+    // fill of a panel that floats over the window.
+    color("hairline", withAlpha(c.text, c.light ? 0.12 : 0.09));
+    color("float", mix(c.panel, c.raised, 0.55));
+    color("rowHover", withAlpha(c.text, c.light ? 0.06 : 0.07));
     return t;
 }
 
@@ -418,7 +466,20 @@ const QList<Theme::AccentPalette> &Theme::accents()
         {QStringLiteral("pink"), QStringLiteral("Rose"), rgb(0xEC7A9C), rgb(0xCF5C80)},
         {QStringLiteral("crimson"), QStringLiteral("Ruby"), rgb(0xE5535B), rgb(0xC23A44)},
     };
+#ifdef Q_OS_MACOS
+    // The system's accent, as it is now: asked each time, it changes with
+    // System Settings.
+    static QList<AccentPalette> withSystem = list;
+    const QColor system = MacDesktop::accentColor();
+    const AccentPalette entry{kSystemAccent, QStringLiteral("System"), system, mix(system, QColor(Qt::black), 0.18)};
+    if (withSystem.size() == list.size())
+        withSystem.append(entry);
+    else
+        withSystem.last() = entry;
+    return withSystem;
+#else
     return list;
+#endif
 }
 
 const QList<Theme::Style> &Theme::styles()
@@ -431,6 +492,11 @@ const QList<Theme::Style> &Theme::styles()
          QStringLiteral("Tonal gradients, translucent overlays and a soft accent glow."), 7, 5, 12, true, true, false, false},
         {QStringLiteral("soft"), QStringLiteral("Soft"),
          QStringLiteral("Large radii, pill buttons and quiet, low-contrast edges."), 14, 9, 18, true, false, false, true},
+#ifdef Q_OS_MACOS
+        {kMacStyle, QStringLiteral("macOS"),
+         QStringLiteral("Capsule buttons, rounded panels and hairlines, after the system's own look."), 8, 6, 14, false, false,
+         false, true},
+#endif
     };
     return list;
 }
@@ -478,9 +544,46 @@ Theme::Appearance Theme::appearance()
     return g_appearance;
 }
 
+int Theme::pointSize(int points)
+{
+#ifdef Q_OS_MACOS
+    // A point is a pixel on the Mac's screen (72 to the inch); where Qt draws
+    // without one (the tests' "offscreen") it is 4/3 of a pixel, as on Linux.
+    const QScreen *screen = qGuiApp ? QGuiApplication::primaryScreen() : nullptr;
+    const qreal perInch = screen ? screen->logicalDotsPerInchY() : 72.0;
+    return qRound(points * 96.0 / std::max<qreal>(perInch, 1.0));
+#else
+    return points;
+#endif
+}
+
+QString Theme::monoFontRule()
+{
+#ifdef Q_OS_MACOS
+    // What the Mac has; asking for a font it lacks costs a search at startup.
+    return QStringLiteral("font-family: \"Menlo\", monospace;");
+#else
+    return QStringLiteral("font-family: \"JetBrains Mono\", \"DejaVu Sans Mono\", \"Noto Sans Mono\", monospace;");
+#endif
+}
+
 void Theme::setAppearance(const Appearance &requested, bool animate)
 {
     const Appearance next = normalized(requested);
+#ifdef Q_OS_MACOS
+    // The system's accent is followed as it changes: applied anew even when
+    // the choice of appearance is the same.
+    static bool following = false;
+    if (!std::exchange(following, true)) {
+        MacDesktop::onAccentChanged([] {
+            if (g_applied && g_appearance.accent == kSystemAccent) {
+                g_applied = false;
+                setAppearance(g_appearance);
+                g_applied = true;
+            }
+        });
+    }
+#endif
     if (g_applied && next == g_appearance)
         return;
     auto *app = qobject_cast<QApplication *>(QCoreApplication::instance());
@@ -492,6 +595,12 @@ void Theme::setAppearance(const Appearance &requested, bool animate)
               c.surface, c.panel, c.raised, c.border, c.text, c.textSecondary, c.textDim};
     if (app) {
         g_applied = true;
+#ifdef Q_OS_MACOS
+        // What the system draws for the app (the title bars of dialogs, the
+        // file dialogs, the share sheet) is dark or light as the theme is,
+        // whatever System Settings says.
+        QGuiApplication::styleHints()->setColorScheme(c.light ? Qt::ColorScheme::Light : Qt::ColorScheme::Dark);
+#endif
         QApplication::setPalette(paletteFor(c));
         app->setStyleSheet(styleSheet(next));
     }
@@ -531,8 +640,28 @@ QString Theme::styleSheetTemplate()
 
 QString Theme::styleSheet(const Appearance &appearance)
 {
-    const QString &source = strippedTemplate();
-    const QHash<QString, QString> values = tokens(normalized(appearance));
+    const Appearance known = normalized(appearance);
+    QString source = strippedTemplate();
+    if (known.style == kMacStyle)
+        source += strippedMacOverlay();
+#ifdef Q_OS_MACOS
+    // The template's sizes are Linux's (see pointSize()).
+    {
+        static const QRegularExpression size(QStringLiteral("font-size:\\s*(\\d+)pt"));
+        QString scaled;
+        scaled.reserve(source.size());
+        qsizetype from = 0;
+        for (QRegularExpressionMatchIterator it = size.globalMatch(source); it.hasNext();) {
+            const QRegularExpressionMatch match = it.next();
+            scaled += QStringView(source).mid(from, match.capturedStart() - from);
+            scaled += QStringLiteral("font-size: %1pt").arg(pointSize(match.captured(1).toInt()));
+            from = match.capturedEnd();
+        }
+        scaled += QStringView(source).mid(from);
+        source = scaled;
+    }
+#endif
+    const QHash<QString, QString> values = tokens(known);
     QString result;
     result.reserve(source.size() + source.size() / 4);
     qsizetype from = 0;
@@ -586,6 +715,17 @@ public:
             return 0;
         return QProxyStyle::styleHint(hint, option, widget, returnData);
     }
+
+#ifdef Q_OS_MACOS
+    // A menu's corners are rounded in the macOS style: what lies outside
+    // them has to be see-through, and the system shapes the shadow to fit.
+    void polish(QWidget *widget) override
+    {
+        if (qobject_cast<QMenu *>(widget))
+            widget->setAttribute(Qt::WA_TranslucentBackground);
+        QProxyStyle::polish(widget);
+    }
+#endif
 };
 
 } // namespace
@@ -615,7 +755,12 @@ QToolButton *Theme::barButton(QWidget *parent, const QString &text, const QStrin
     button->setFont(font);
     // The skin's padding is not part of a text button's size hint, and the
     // labels must stay readable however narrow the drawer is.
-    button->setMinimumWidth(QFontMetrics(font).horizontalAdvance(text) + 16);
+    QFont drawn = font;
+#ifdef Q_OS_MACOS
+    // There the skin's own size is the larger one (see pointSize()).
+    drawn.setPointSizeF(std::max<qreal>(font.pointSizeF(), pointSize(9)));
+#endif
+    button->setMinimumWidth(QFontMetrics(drawn).horizontalAdvance(text) + 16);
     button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     return button;
 }

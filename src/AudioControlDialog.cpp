@@ -90,6 +90,12 @@ AudioControlDialog::AudioControlDialog(AudioEffectsController *effects, QWidget 
     m_normalize->setObjectName(QStringLiteral("AudioNightMode"));
     m_normalize->setToolTip(tr("Evens out loud and quiet passages, for listening at low volume"));
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
+#ifdef Q_OS_MACOS
+    // The macOS style fills the button Return presses with the accent: that
+    // is Close here, not the first button in the dialog (Reset).
+    reset->setAutoDefault(false);
+    buttons->button(QDialogButtonBox::Close)->setDefault(true);
+#endif
 
     auto *layout = new QVBoxLayout(this);
     layout->addLayout(top);

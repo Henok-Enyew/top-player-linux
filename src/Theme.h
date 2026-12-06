@@ -58,7 +58,9 @@ struct Scheme {
 };
 
 // An accent palette; "native" takes the theme's own accent. The second color
-// is a deeper shade of the first, so gradients stay within one hue.
+// is a deeper shade of the first, so gradients stay within one hue. On macOS
+// there is also "system": the accent color picked in System Settings, which
+// the player follows as it changes.
 struct AccentPalette {
     QString id;
     QString name;
@@ -81,14 +83,31 @@ struct Style {
 
 const QList<Scheme> &schemes();
 const QList<AccentPalette> &accents();
+// On macOS the list ends with "macos": capsule buttons, rounded panels and
+// hairlines, after the system's own look.
 const QList<Style> &styles();
+
+// A font size of the skin in points. The skin's sizes are Linux's, where a
+// point is 4/3 of a pixel; the Mac's screen draws a point as one pixel, so
+// the same number comes out a quarter smaller there. This gives the size
+// that looks the same.
+int pointSize(int points);
+// "font-family: ...;" for timecodes and monospace headings.
+QString monoFontRule();
 
 // What the user picked; ids from the lists above. Unknown ids fall back to
 // the defaults (the first of each list).
 struct Appearance {
     QString theme = QStringLiteral("midnight");
+#ifdef Q_OS_MACOS
+    // On a Mac the player starts in the style made after the system's own
+    // look, with the green accent; the others are a click away.
+    QString accent = QStringLiteral("mint");
+    QString style = QStringLiteral("macos");
+#else
     QString accent = QStringLiteral("gold");
     QString style = QStringLiteral("tiling");
+#endif
 
     bool operator==(const Appearance &other) const
     {

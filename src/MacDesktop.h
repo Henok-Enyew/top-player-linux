@@ -1,7 +1,10 @@
 #pragma once
 
+#include <QColor>
 #include <QString>
 #include <QStringList>
+
+#include <functional>
 
 // The macOS desktop around the player: Finder, Mail, the share sheet.
 // Compiled on macOS only.
@@ -33,6 +36,12 @@ bool hasTelegramForMac();
 // player's window: AirDrop, Mail, Messages, Notes and the apps that add
 // themselves to it (Telegram, WhatsApp). False if there is no window.
 bool showShareSheet(const QStringList &files);
+
+// The accent color picked in System Settings > Appearance (the system's
+// blue where there is no desktop to ask).
+QColor accentColor();
+// Calls `changed` on the main thread whenever the user picks another one.
+void onAccentChanged(const std::function<void()> &changed);
 
 // For tests/playcheck: the app the user is working in right now, by bundle
 // identifier ("com.apple.finder"), and the classes of this app's windows

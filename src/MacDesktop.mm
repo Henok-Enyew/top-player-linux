@@ -99,6 +99,28 @@ bool showShareSheet(const QStringList &files)
     return true;
 }
 
+QColor accentColor()
+{
+    NSColor *accent = isAvailable() ? [NSColor.controlAccentColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace] : nil;
+    if (!accent)
+        return QColor(0x00, 0x7A, 0xFF);
+    return QColor::fromRgbF(float(accent.redComponent), float(accent.greenComponent), float(accent.blueComponent));
+}
+
+void onAccentChanged(const std::function<void()> &changed)
+{
+    if (!isAvailable())
+        return;
+    // (Kept for the life of the app.)
+    static NSMutableArray *observers = [NSMutableArray array];
+    [observers addObject:[NSNotificationCenter.defaultCenter addObserverForName:NSSystemColorsDidChangeNotification
+                                                                         object:nil
+                                                                          queue:NSOperationQueue.mainQueue
+                                                                     usingBlock:^(NSNotification *) {
+                                                                         changed();
+                                                                     }]];
+}
+
 QString frontmostApp()
 {
     return QString::fromNSString(NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier);

@@ -109,8 +109,12 @@ AboutDialog::AboutDialog(MpvWidget *mpv, QWidget *parent)
     title->setTextFormat(Qt::RichText);
     title->setAccessibleName(tr("Top Player — Version %1").arg(QStringLiteral(APP_VERSION)));
     layout->addWidget(title);
-    layout->addWidget(label(tr("High-performance, lightweight native media player for Linux powered by Qt6 & libmpv."),
-                            "AboutTagline", this));
+#ifdef Q_OS_MACOS
+    const QString tagline = tr("High-performance, lightweight native media player for macOS powered by Qt6 & libmpv.");
+#else
+    const QString tagline = tr("High-performance, lightweight native media player for Linux powered by Qt6 & libmpv.");
+#endif
+    layout->addWidget(label(tagline, "AboutTagline", this));
     layout->addSpacing(8);
     layout->addWidget(label(tr("Developed by Henok Enyew Andargie"), "AboutByline", this));
 

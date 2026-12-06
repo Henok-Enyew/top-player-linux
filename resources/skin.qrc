@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/skin">
         <file alias="top-player.qss">skin/top-player.qss</file>
+        <file alias="top-player-macos.qss">skin/top-player-macos.qss</file>
     </qresource>
 </RCC>

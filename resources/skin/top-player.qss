@@ -120,7 +120,7 @@ QToolButton:checked {
 
 #TimeLabel {
     color: @text@;
-    font-family: "JetBrains Mono", "DejaVu Sans Mono", "Noto Sans Mono", monospace;
+    @timeFont@
 }
 
 /* Custom-painted seekbar: colors are exposed as properties. */
@@ -670,7 +670,7 @@ QFrame#AboutSystem {
 
 #AboutSystem QLabel[role="value"] {
     color: @text@;
-    font-family: "JetBrains Mono", "DejaVu Sans Mono", "Noto Sans Mono", monospace;
+    @monoFont@
 }
 
 /* ---- Equalizer dialog --------------------------------------------------- */

@@ -64,7 +64,11 @@ int main(int argc, char *argv[])
     QNetworkProxyFactory::setUseSystemConfiguration(true);
 
     QCommandLineParser parser;
+#ifdef Q_OS_MACOS
+    parser.setApplicationDescription(QStringLiteral("Top Player: a high-performance, lightweight media player for macOS"));
+#else
     parser.setApplicationDescription(QStringLiteral("Top Player: a high-performance, lightweight media player for Linux"));
+#endif
     parser.addHelpOption();
     parser.addVersionOption();
     // Used when the player restarts itself (X11 mode): reopen the queue where

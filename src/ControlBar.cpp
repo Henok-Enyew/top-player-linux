@@ -89,6 +89,15 @@ ControlBar::ControlBar(MpvWidget *mpv, QWidget *parent)
 
     m_timeLabel = new QLabel(this);
     m_timeLabel->setObjectName(QStringLiteral("TimeLabel"));
+#ifdef Q_OS_MACOS
+    {
+        // The system font has digits of one width for the asking, so the
+        // time does not shift as it counts (Linux uses a monospace font).
+        QFont font = m_timeLabel->font();
+        font.setFeature("tnum", 1);
+        m_timeLabel->setFont(font);
+    }
+#endif
     buttons->addSpacing(8);
     buttons->addWidget(m_timeLabel);
     buttons->addStretch();

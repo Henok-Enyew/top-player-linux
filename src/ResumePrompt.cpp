@@ -54,10 +54,12 @@ ResumePrompt::ResumePrompt(QWidget *parent)
     m_resume->setCursor(Qt::PointingHandCursor);
     m_startOver->setCursor(Qt::PointingHandCursor);
     Theme::bind(this, [this] {
-        m_heading->setStyleSheet(QStringLiteral("color: %1; font-weight: bold; font-size: 11pt;").arg(Theme::hex(Theme::TextPrimary)));
+        m_heading->setStyleSheet(QStringLiteral("color: %1; font-weight: bold; font-size: %2pt;")
+                                     .arg(Theme::hex(Theme::TextPrimary))
+                                     .arg(Theme::pointSize(11)));
         m_title->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::hex(Theme::TextSecondary)));
         m_detail->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::hex(Theme::Accent)));
-        m_countdown->setStyleSheet(QStringLiteral("color: %1; font-size: 8pt;").arg(Theme::hex(Theme::TextDim)));
+        m_countdown->setStyleSheet(QStringLiteral("color: %1; font-size: %2pt;").arg(Theme::hex(Theme::TextDim)).arg(Theme::pointSize(8)));
         m_resume->setStyleSheet(QStringLiteral(
             "QPushButton { background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0, stop: 0 %1, stop: 1 %2); color: %3; "
             "border: none; border-radius: 6px; padding: 7px 14px; font-weight: bold; }"

@@ -107,9 +107,15 @@ void ThemeTest::defaultColorsMatchTheEngine()
     QCOMPARE(Theme::TextPrimary, c.text);
     QCOMPARE(Theme::TextSecondary, c.textSecondary);
     QCOMPARE(Theme::TextDim, c.textDim);
+#ifdef Q_OS_MACOS
+    // On macOS the player starts with the green accent.
+    QCOMPARE(Theme::Accent, QColor(0x3F, 0xC7, 0x9A));
+    QCOMPARE(Theme::Accent2, QColor(0x2A, 0x9D, 0x7A));
+#else
     // The brand.
     QCOMPARE(Theme::Accent, Theme::BrandGold);
     QCOMPARE(Theme::Accent2, Theme::BrandAmber);
+#endif
 }
 
 void ThemeTest::templateIsFilledIn_data()
@@ -210,7 +216,7 @@ void ThemeTest::switchingUpdatesTheApp()
     QVERIFY(luminance(Theme::Surface) > luminance(Theme::TextPrimary));
 
     Theme::setAppearance(Theme::Appearance());
-    QCOMPARE(Theme::Accent, Theme::BrandGold);
+    QCOMPARE(Theme::Accent, Theme::colors(Theme::Appearance()).accent);
     QVERIFY(!Theme::isLight());
 }
 
@@ -296,7 +302,7 @@ void ThemeTest::appearanceDialog()
     QTest::mouseClick(dialog.findChild<QAbstractButton *>(QStringLiteral("Style-glass")), Qt::LeftButton);
     QTest::mouseClick(dialog.findChild<QAbstractButton *>(QStringLiteral("Theme-matte-black")), Qt::LeftButton);
     QTest::mouseClick(dialog.findChild<QPushButton *>(QStringLiteral("AppearanceDone")), Qt::LeftButton);
-    const Theme::Appearance kept{QStringLiteral("matte-black"), QStringLiteral("gold"), QStringLiteral("glass")};
+    const Theme::Appearance kept{QStringLiteral("matte-black"), Theme::Appearance().accent, QStringLiteral("glass")};
     QVERIFY(Theme::appearance() == kept);
     QVERIFY(Theme::savedAppearance() == kept);
 
