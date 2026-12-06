@@ -100,6 +100,10 @@ public:
     // Opens the file manager at `path`, selecting it where supported.
     static void showInFileManager(const QString &path);
     void toggleFullScreen();
+#ifdef Q_OS_MACOS
+    // What the green button does without the Option key held.
+    void toggleZoom();
+#endif
     // Leaves fullscreen for the maximized or normal geometry the window had before.
     void exitFullScreen();
     void setAlwaysOnTop(bool onTop);

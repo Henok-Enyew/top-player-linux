@@ -121,6 +121,54 @@ void onAccentChanged(const std::function<void()> &changed)
                                                                      }]];
 }
 
+bool chooseMenuItem(const QString &menu, const QString &item)
+{
+    NSMenu *submenu = menu.isEmpty() ? NSApp.mainMenu.itemArray.firstObject.submenu
+                                     : [NSApp.mainMenu itemWithTitle:menu.toNSString()].submenu;
+    const NSInteger index = submenu ? [submenu indexOfItemWithTitle:item.toNSString()] : -1;
+    if (index < 0)
+        return false;
+    [submenu performActionForItemAtIndex:index];
+    return true;
+}
+
+QStringList menuBar()
+{
+    QStringList menus;
+    for (NSMenuItem *top in NSApp.mainMenu.itemArray) {
+        if (top.hidden)
+            continue;
+        QStringList items;
+        for (NSMenuItem *item in top.submenu.itemArray) {
+            if (item.hidden)
+                continue;
+            if (item.separatorItem) {
+                items.append(QStringLiteral("-"));
+                continue;
+            }
+            QString text = QString::fromNSString(item.title);
+            if (item.submenu)
+                text += QStringLiteral(" >");
+            if (item.keyEquivalent.length > 0) {
+                QString key;
+                const NSEventModifierFlags flags = item.keyEquivalentModifierMask;
+                if (flags & NSEventModifierFlagControl)
+                    key += QStringLiteral("ctrl-");
+                if (flags & NSEventModifierFlagOption)
+                    key += QStringLiteral("opt-");
+                if (flags & NSEventModifierFlagShift)
+                    key += QStringLiteral("shift-");
+                if (flags & NSEventModifierFlagCommand)
+                    key += QStringLiteral("cmd-");
+                text += QStringLiteral(" [%1%2]").arg(key, QString::fromNSString(item.keyEquivalent));
+            }
+            items.append(text);
+        }
+        menus.append(QString::fromNSString(top.submenu.title) + QStringLiteral(": ") + items.join(QStringLiteral(" | ")));
+    }
+    return menus;
+}
+
 QString frontmostApp()
 {
     return QString::fromNSString(NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier);

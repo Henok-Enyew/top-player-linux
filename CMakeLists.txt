@@ -206,6 +206,8 @@ if(APPLE)
     target_sources(top-player-core PRIVATE
         src/MacDesktop.h
         src/MacDesktop.mm
+        src/MacMenuBar.cpp
+        src/MacMenuBar.h
         src/MacNowPlaying.h
         src/MacNowPlaying.mm
         src/MacWindow.h

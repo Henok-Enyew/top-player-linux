@@ -52,6 +52,8 @@
 #include <QTemporaryDir>
 #include <QTimer>
 
+#include <functional>
+
 #include <clocale>
 #include <cstdio>
 
@@ -203,6 +205,39 @@ int main(int argc, char *argv[])
         macWindow.insert(QStringLiteral("window-size"),
                          QStringLiteral("%1x%2").arg(window.width()).arg(window.height()));
         report.insert(QStringLiteral("mac-window"), QJsonObject::fromVariantMap(macWindow));
+        report.insert(QStringLiteral("menu-bar"), QJsonArray::fromStringList(MacDesktop::menuBar()));
+        // Items picked from it act: Pause, which stands in for the player's
+        // (its key, Space, stays with the window), and Playlist, which is
+        // the player's own item.
+        if (!MacDesktop::menuBar().isEmpty()) {
+            const auto soon = [](const std::function<bool()> &done) {
+                QElapsedTimer waited;
+                waited.start();
+                while (waited.elapsed() < 1500 && !done())
+                    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+                return done();
+            };
+            const auto paused = [mpv] { return mpv->mpvProperty(QStringLiteral("pause")).toBool(); };
+            QJsonObject picked;
+            picked.insert(QStringLiteral("pause-found"), MacDesktop::chooseMenuItem(QStringLiteral("Playback"), QStringLiteral("Pause")));
+            picked.insert(QStringLiteral("pause-pauses"), soon(paused));
+            MacDesktop::chooseMenuItem(QStringLiteral("Playback"), QStringLiteral("Pause"));
+            picked.insert(QStringLiteral("pause-again-plays"), soon([paused] { return !paused(); }));
+            if (auto *list = window.findChild<PlaylistDrawer *>()) {
+                const bool wasOpen = list->isExpanded();
+                picked.insert(QStringLiteral("playlist-found"), MacDesktop::chooseMenuItem(QStringLiteral("Window"), QStringLiteral("Playlist")));
+                picked.insert(QStringLiteral("playlist-toggles"), soon([list, wasOpen] { return list->isExpanded() != wasOpen; }));
+                MacDesktop::chooseMenuItem(QStringLiteral("Window"), QStringLiteral("Playlist"));
+                picked.insert(QStringLiteral("playlist-toggles-back"), soon([list, wasOpen] { return list->isExpanded() == wasOpen; }));
+            }
+            // Settings, in the menu named after the app, is the Appearance dialog.
+            picked.insert(QStringLiteral("settings-found"), MacDesktop::chooseMenuItem(QString(), QStringLiteral("Settings…")));
+            picked.insert(QStringLiteral("settings-opens-appearance"),
+                          soon([&window] { return window.appearanceDialog() && window.appearanceDialog()->isVisible(); }));
+            if (QWidget *dialog = window.appearanceDialog())
+                dialog->close();
+            report.insert(QStringLiteral("menu-bar-picks"), picked);
+        }
         // What Control Center was told, and its buttons tried one by one.
         if (auto *nowPlaying = window.findChild<MacNowPlaying *>()) {
             QJsonObject told = QJsonObject::fromVariantMap(nowPlaying->published());

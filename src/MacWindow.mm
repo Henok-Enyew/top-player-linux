@@ -120,6 +120,11 @@ void titleBarDoubleClicked(QWindow *window)
         [native performZoom:nil];
 }
 
+void zoom(QWindow *window)
+{
+    [nativeWindow(window) performZoom:nil];
+}
+
 QVariantMap describe(QWindow *window)
 {
     NSWindow *native = nativeWindow(window);

@@ -40,6 +40,8 @@ bool setOnAllSpaces(QWindow *window, bool on);
 // What a double click on a title bar does, as chosen in System Settings >
 // Desktop & Dock: zooms the window, minimizes it, or nothing.
 void titleBarDoubleClicked(QWindow *window);
+// The Window menu's Zoom: to the size that fits the content, and back.
+void zoom(QWindow *window);
 
 // For the tests and tests/playcheck: the window as the system knows it.
 // "titled", "fullSizeContent", "titleHidden", "titleBarTransparent",

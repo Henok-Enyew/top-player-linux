@@ -28,6 +28,9 @@
 #endif
 #include "OsdWidget.h"
 #include "PlayerMenu.h"
+#ifdef Q_OS_MACOS
+#include "MacMenuBar.h"
+#endif
 #include "PlayQueue.h"
 #include "PlaylistController.h"
 #include "PlaylistDrawer.h"
@@ -261,6 +264,11 @@ MainWindow::MainWindow(QWidget *parent)
     m_osd = new OsdWidget(m_mpv);
     m_resume = new ResumeManager(m_mpv, m_mpv);
     m_menu = new PlayerMenu(m_mpv, this);
+#ifdef Q_OS_MACOS
+    // On the Mac the same menu is also the menu bar's.
+    if (QGuiApplication::platformName() == QLatin1String("cocoa"))
+        MacMenuBar::install(m_menu, this);
+#endif
     m_titleBar->setTitle(QApplication::applicationDisplayName());
 
     const QString pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
@@ -966,6 +974,15 @@ void MainWindow::setAlwaysOnTop(bool onTop)
     setGeometry(geometry);
     show();
 }
+
+#ifdef Q_OS_MACOS
+void MainWindow::toggleZoom()
+{
+    if (m_mini)
+        setMiniPlayer(false);
+    MacWindow::zoom(windowHandle());
+}
+#endif
 
 void MainWindow::scaleToVideo(qreal scale)
 {

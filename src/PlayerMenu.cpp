@@ -528,13 +528,13 @@ void PlayerMenu::buildAppearanceMenu()
         styles.append({style.id, style.name});
     addPart(tr("Style"), "StyleMenu", styles, &Theme::Appearance::style, nullptr);
     look->addSeparator();
-    addItem(look, tr("Appearance Settings..."), [this] { m_window->openAppearanceDialog(); },
-            QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T));
+    m_appearanceSettingsAction = addItem(look, tr("Appearance Settings..."), [this] { m_window->openAppearanceDialog(); },
+                                         QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T));
 }
 
 void PlayerMenu::buildWindowMenu()
 {
-    QMenu *window = addMenu(tr("Window"));
+    QMenu *window = m_windowMenu = addMenu(tr("Window"));
     m_fullScreenAction = addItem(window, tr("Fullscreen"), [this] { m_window->toggleFullScreen(); },
                                  QKeySequence(Qt::Key_Return));
     m_fullScreenAction->setCheckable(true);
@@ -586,13 +586,13 @@ void PlayerMenu::buildWindowMenu()
     }
 
     window->addSeparator();
-    addItem(window, tr("Exit"), [this] { m_window->close(); }, QKeySequence(Qt::Key_Q));
+    m_exitAction = addItem(window, tr("Exit"), [this] { m_window->close(); }, QKeySequence(Qt::Key_Q));
 }
 
 void PlayerMenu::buildHelpMenu()
 {
     QMenu *help = addMenu(tr("Help"));
-    addItem(help, tr("About Top Player"), [this] { m_window->showAbout(); }, QKeySequence(Qt::Key_F1));
+    m_aboutAction = addItem(help, tr("About Top Player"), [this] { m_window->showAbout(); }, QKeySequence(Qt::Key_F1));
 }
 
 QAction *PlayerMenu::addItem(QMenu *menu, const QString &text, std::function<void()> handler,

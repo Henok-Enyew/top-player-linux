@@ -43,6 +43,14 @@ QColor accentColor();
 // Calls `changed` on the main thread whenever the user picks another one.
 void onAccentChanged(const std::function<void()> &changed);
 
+// For tests/playcheck: the menu bar as the system has it, one entry for
+// each menu, "Title: Item | Item | ..." ("-" for a separator, "Item >" for
+// a submenu, the key in brackets where an item has one), and `item` of
+// `menu` picked as with the mouse (false if there is none; an empty `menu`
+// is the one named after the app).
+QStringList menuBar();
+bool chooseMenuItem(const QString &menu, const QString &item);
+
 // For tests/playcheck: the app the user is working in right now, by bundle
 // identifier ("com.apple.finder"), and the classes of this app's windows
 // that are on the screen.

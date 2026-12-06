@@ -83,6 +83,11 @@ QString AboutDialog::hwdecName(const QString &hwdec)
     return copy ? tr("%1 (copy-back)").arg(name) : name;
 }
 
+QString AboutDialog::projectUrl()
+{
+    return QString::fromLatin1(kGitHubUrl);
+}
+
 AboutDialog::AboutDialog(MpvWidget *mpv, QWidget *parent)
     : QDialog(parent)
 {

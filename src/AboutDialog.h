@@ -13,6 +13,9 @@ class AboutDialog : public QDialog
 public:
     explicit AboutDialog(MpvWidget *mpv, QWidget *parent = nullptr);
 
+    // The project's page, which About links to.
+    static QString projectUrl();
+
     // Human-readable name of an mpv hwdec value: "vaapi" -> "VA-API",
     // "nvdec-copy" -> "NVDEC (copy-back)"; empty or "no" -> empty.
     static QString hwdecName(const QString &hwdec);

@@ -19,6 +19,13 @@ class PlayerMenu : public QMenu
 public:
     PlayerMenu(MpvWidget *mpv, MainWindow *window);
 
+    // For the Mac's menu bar (MacMenuBar), which gives these a place of
+    // their own.
+    QMenu *windowMenu() const { return m_windowMenu; }
+    QAction *aboutAction() const { return m_aboutAction; }
+    QAction *appearanceSettingsAction() const { return m_appearanceSettingsAction; }
+    QAction *exitAction() const { return m_exitAction; }
+
 Q_SIGNALS:
     // Asks for an OSD message for changes the OSD cannot pick up from mpv by itself.
     void osdRequested(const QString &label, const QString &value);
@@ -75,6 +82,10 @@ private:
     QList<Toggle> m_toggles;
     QAction *m_fullScreenAction = nullptr;
     QAction *m_onTopAction = nullptr;
+    QAction *m_aboutAction = nullptr;
+    QAction *m_appearanceSettingsAction = nullptr;
+    QAction *m_exitAction = nullptr;
+    QMenu *m_windowMenu = nullptr;
     QAction *m_miniPlayerAction = nullptr;
     QAction *m_playlistAction = nullptr;
 };
